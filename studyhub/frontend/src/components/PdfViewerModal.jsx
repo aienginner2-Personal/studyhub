@@ -8,7 +8,8 @@ export default function PdfViewerModal({ resource, onClose }) {
 
   if (!resource) return null;
 
-  const previewUrl = `/api/resources/${resource.id}/preview`;
+  const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
+  const previewUrl = `${apiBase}/resources/${resource.id}/preview`;
 
   const handleDownload = async () => {
     if (!isAuthenticated) {

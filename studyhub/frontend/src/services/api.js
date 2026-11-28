@@ -2,7 +2,7 @@
  * StudyHub Frontend API Service Layer
  */
 
-const API_BASE = '/api';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 
 function getAuthHeaders() {
   const token = localStorage.getItem('studyhub_student_token');
@@ -10,6 +10,18 @@ function getAuthHeaders() {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {})
   };
+}
+
+async function handleResponse(res) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    if (!res.ok) {
+      throw new Error(`Server returned HTTP ${res.status}: Backend URL is unreachable or invalid.`);
+    }
+    throw new Error('Invalid response from server.');
+  }
 }
 
 export const api = {
@@ -20,7 +32,7 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ user_id: userId, password })
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async register(data) {
@@ -29,14 +41,14 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async getProfile() {
     const res = await fetch(`${API_BASE}/auth/profile`, {
       headers: getAuthHeaders()
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async forgotPassword(data) {
@@ -45,7 +57,7 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   // Resource endpoints
@@ -59,14 +71,14 @@ export const api = {
     const res = await fetch(`${API_BASE}/resources?${query.toString()}`, {
       headers: getAuthHeaders()
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async getResourceById(id) {
     const res = await fetch(`${API_BASE}/resources/${id}`, {
       headers: getAuthHeaders()
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async getSubjects(params = {}) {
@@ -77,17 +89,17 @@ export const api = {
       }
     });
     const res = await fetch(`${API_BASE}/resources/subjects?${query.toString()}`);
-    return res.json();
+    return handleResponse(res);
   },
 
   async getAcademicYears() {
     const res = await fetch(`${API_BASE}/resources/academic-years`);
-    return res.json();
+    return handleResponse(res);
   },
 
   async getPortalStats() {
     const res = await fetch(`${API_BASE}/resources/stats`);
-    return res.json();
+    return handleResponse(res);
   },
 
   // Protected PDF Download URL
@@ -131,6 +143,6 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(feedbackData)
     });
-    return res.json();
+    return handleResponse(res);
   }
 };

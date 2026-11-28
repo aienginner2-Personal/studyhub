@@ -2,7 +2,7 @@
  * StudyHub Admin API Service Layer
  */
 
-const API_BASE = '/api';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 
 function getAdminHeaders(isFormData = false) {
   const token = localStorage.getItem('studyhub_admin_token');
@@ -15,6 +15,18 @@ function getAdminHeaders(isFormData = false) {
   return headers;
 }
 
+async function handleResponse(res) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    if (!res.ok) {
+      throw new Error(`Server returned HTTP ${res.status}: Backend URL is unreachable or invalid.`);
+    }
+    throw new Error('Invalid response from server.');
+  }
+}
+
 export const adminApi = {
   // Admin Authentication
   async login(username, password) {
@@ -23,14 +35,14 @@ export const adminApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password })
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async getProfile() {
     const res = await fetch(`${API_BASE}/auth/admin/profile`, {
       headers: getAdminHeaders()
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   // Dashboard Overview
@@ -38,7 +50,7 @@ export const adminApi = {
     const res = await fetch(`${API_BASE}/admin/dashboard/overview`, {
       headers: getAdminHeaders()
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   // Student Management
@@ -47,7 +59,7 @@ export const adminApi = {
     const res = await fetch(`${API_BASE}/admin/students?${query}`, {
       headers: getAdminHeaders()
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async updateStudentStatus(id, status) {
@@ -56,7 +68,7 @@ export const adminApi = {
       headers: getAdminHeaders(),
       body: JSON.stringify({ status })
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async deleteStudent(id) {
@@ -64,7 +76,7 @@ export const adminApi = {
       method: 'DELETE',
       headers: getAdminHeaders()
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   // Resource Management
@@ -76,7 +88,7 @@ export const adminApi = {
       }
     });
     const res = await fetch(`${API_BASE}/resources?${query.toString()}`);
-    return res.json();
+    return handleResponse(res);
   },
 
   async createResource(formData) {
@@ -85,7 +97,7 @@ export const adminApi = {
       headers: getAdminHeaders(true),
       body: formData
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async updateResource(id, data) {
@@ -94,7 +106,7 @@ export const adminApi = {
       headers: getAdminHeaders(),
       body: JSON.stringify(data)
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async replaceResourceFile(id, formData) {
@@ -103,7 +115,7 @@ export const adminApi = {
       headers: getAdminHeaders(true),
       body: formData
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async deleteResource(id) {
@@ -111,14 +123,14 @@ export const adminApi = {
       method: 'DELETE',
       headers: getAdminHeaders()
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   // Subject Management
   async getSubjects(params = {}) {
     const query = new URLSearchParams(params).toString();
     const res = await fetch(`${API_BASE}/resources/subjects?${query}`);
-    return res.json();
+    return handleResponse(res);
   },
 
   async createSubject(data) {
@@ -127,7 +139,7 @@ export const adminApi = {
       headers: getAdminHeaders(),
       body: JSON.stringify(data)
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async updateSubject(id, data) {
@@ -136,7 +148,7 @@ export const adminApi = {
       headers: getAdminHeaders(),
       body: JSON.stringify(data)
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async deleteSubject(id) {
@@ -144,7 +156,7 @@ export const adminApi = {
       method: 'DELETE',
       headers: getAdminHeaders()
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   // Feedback & Google Sheets
@@ -153,7 +165,7 @@ export const adminApi = {
     const res = await fetch(`${API_BASE}/admin/feedback?${query}`, {
       headers: getAdminHeaders()
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async triggerSheetsSync() {
@@ -161,7 +173,7 @@ export const adminApi = {
       method: 'POST',
       headers: getAdminHeaders()
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   exportFeedbackCsvUrl() {
@@ -173,7 +185,7 @@ export const adminApi = {
     const res = await fetch(`${API_BASE}/admin/analytics`, {
       headers: getAdminHeaders()
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   // Security
@@ -183,7 +195,7 @@ export const adminApi = {
       headers: getAdminHeaders(),
       body: JSON.stringify({ current_password, new_password, confirm_password })
     });
-    return res.json();
+    return handleResponse(res);
   },
 
   async updateProfile(profileData) {
@@ -192,6 +204,6 @@ export const adminApi = {
       headers: getAdminHeaders(),
       body: JSON.stringify(profileData)
     });
-    return res.json();
+    return handleResponse(res);
   }
 };
