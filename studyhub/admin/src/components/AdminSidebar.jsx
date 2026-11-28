@@ -63,7 +63,7 @@ export default function AdminSidebar({ activeTab, onTabChange }) {
       {/* Footer / User Profile & Logout */}
       <div className="pt-4 border-t border-white/10 space-y-3">
         <a
-          href="http://localhost:3000"
+          href="https://studyhub-two-theta.vercel.app"
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-alabaster/80 hover:text-alabaster transition-colors"

@@ -106,7 +106,7 @@ export default function AdminLoginPage() {
 
         <div className="pt-2 text-center">
           <a
-            href="http://localhost:3000"
+            href="https://studyhub-two-theta.vercel.app"
             target="_blank"
             rel="noopener noreferrer"
             className="text-xs font-medium text-sage hover:underline inline-flex items-center gap-1"

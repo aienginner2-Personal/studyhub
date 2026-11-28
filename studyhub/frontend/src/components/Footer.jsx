@@ -89,7 +89,7 @@ export default function Footer() {
               Authorized administrators can manage notes, syllabus files, and review user feedback.
             </p>
             <a
-              href="http://localhost:3001"
+              href="https://studyhub-ld6t.vercel.app"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg bg-forest text-alabaster hover:bg-forest/90 transition-colors shadow-xs"
