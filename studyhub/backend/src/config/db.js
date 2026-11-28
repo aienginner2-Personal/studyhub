@@ -49,21 +49,31 @@ async function initDatabase() {
         console.log('✅ PostgreSQL schema verified and ready.');
       }
 
-      // Check if admin and academic years need seeding
+      // Ensure primary administrator account (abhisheksharma / PRABHAT2008) is active and updated
       try {
-        const adminCheck = await pgPool.query('SELECT COUNT(*) as count FROM administrators');
-        if (parseInt(adminCheck.rows[0].count, 10) === 0) {
-          console.log('🌱 Seeding initial PostgreSQL data (admin, academic years, default subjects)...');
-          const bcrypt = require('bcryptjs');
-          const salt = await bcrypt.genSalt(10);
-          const adminHash = await bcrypt.hash('AdminPassword123', salt);
+        const bcrypt = require('bcryptjs');
+        const salt = await bcrypt.genSalt(10);
+        const abhiHash = await bcrypt.hash('PRABHAT2008', salt);
 
-          await pgPool.query(`
-            INSERT INTO administrators (username, email, full_name, password_hash, role, is_active)
-            VALUES ('admin', 'admin@studyhub.edu', 'System Administrator', $1, 'super_admin', true)
-            ON CONFLICT (username) DO NOTHING
-          `, [adminHash]);
+        // 1. Create or update abhisheksharma
+        await pgPool.query(`
+          INSERT INTO administrators (username, email, full_name, password_hash, role, is_active)
+          VALUES ('abhisheksharma', 'aiengineer2@gmail.com', 'Abhishek Sharma', $1, 'super_admin', true)
+          ON CONFLICT (username) DO UPDATE SET password_hash = $1, full_name = 'Abhishek Sharma', is_active = true
+        `, [abhiHash]);
 
+        // 2. Also ensure fallback admin account has PRABHAT2008
+        await pgPool.query(`
+          INSERT INTO administrators (username, email, full_name, password_hash, role, is_active)
+          VALUES ('admin', 'admin@studyhub.edu', 'Abhishek Sharma', $1, 'super_admin', true)
+          ON CONFLICT (username) DO UPDATE SET password_hash = $1, is_active = true
+        `, [abhiHash]);
+
+        console.log('✅ Administrator account verified: abhisheksharma / PRABHAT2008');
+
+        // Check if academic years need seeding
+        const yearsCheck = await pgPool.query('SELECT COUNT(*) as count FROM academic_years');
+        if (parseInt(yearsCheck.rows[0].count, 10) === 0) {
           const years = [
             [1, '1st Year', 'Semester 1 & 2', 'Foundations of engineering, mathematics, problem solving, and basic science.'],
             [2, '2nd Year', 'Semester 3 & 4', 'Core data structures, algorithms, discrete mathematics, and OOP.'],
@@ -78,10 +88,10 @@ async function initDatabase() {
               ON CONFLICT (year_number) DO NOTHING
             `, [yn, t, s, d]);
           }
-          console.log('✅ Initial PostgreSQL seed complete! Default admin: admin / AdminPassword123');
+          console.log('✅ Initial academic years seeded.');
         }
       } catch (seedErr) {
-        console.warn('Notice during PostgreSQL seed check:', seedErr.message);
+        console.warn('Notice during administrator seed/update:', seedErr.message);
       }
 
       return;
@@ -126,7 +136,19 @@ async function initDatabase() {
           db.exec(sql, (execErr) => {
             if (execErr) console.warn('⚠️ SQLite schema notice:', execErr.message);
             else console.log('✅ SQLite schema verified and ready.');
-            resolve();
+
+            try {
+              const bcrypt = require('bcryptjs');
+              const abhiHash = bcrypt.hashSync('PRABHAT2008', 10);
+              db.run(`
+                INSERT OR REPLACE INTO administrators (id, username, email, full_name, password_hash, role, is_active)
+                VALUES (1, 'abhisheksharma', 'aiengineer2@gmail.com', 'Abhishek Sharma', ?, 'super_admin', 1)
+              `, [abhiHash], () => {
+                resolve();
+              });
+            } catch (e) {
+              resolve();
+            }
           });
         } else {
           resolve();

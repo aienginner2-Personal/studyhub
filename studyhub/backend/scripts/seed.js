@@ -26,12 +26,12 @@ async function seed() {
   const salt = await bcrypt.genSalt(10);
   const studentPasswordHash = await bcrypt.hash('Student123', salt);
   const studentAnswerHash = await bcrypt.hash('engineering', salt);
-  const adminPasswordHash = await bcrypt.hash('AdminPassword123', salt);
+  const adminPasswordHash = await bcrypt.hash('PRABHAT2008', salt);
 
   // 1. Seed Administrator
   await db.run(
     `INSERT OR REPLACE INTO administrators (id, username, email, full_name, password_hash, role, is_active)
-     VALUES (1, 'admin', 'admin@studyhub.edu', 'StudyHub Lead Admin', ?, 'super_admin', 1)`,
+     VALUES (1, 'abhisheksharma', 'aiengineer2@gmail.com', 'Abhishek Sharma', ?, 'super_admin', 1)`,
     [adminPasswordHash]
   );
 

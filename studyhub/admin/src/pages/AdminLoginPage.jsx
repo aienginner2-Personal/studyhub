@@ -5,8 +5,8 @@ import { ShieldCheck, Lock, AlertCircle, ArrowRight, ExternalLink } from 'lucide
 
 export default function AdminLoginPage() {
   const { login } = useAdminAuth();
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('AdminPassword123');
+  const [username, setUsername] = useState('abhisheksharma');
+  const [password, setPassword] = useState('PRABHAT2008');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -97,11 +97,11 @@ export default function AdminLoginPage() {
           </button>
         </form>
 
-        {/* Default credentials note for reviewer/user */}
+        {/* Default credentials note */}
         <div className="p-3.5 bg-palesage rounded-xl text-xs text-forest/70 space-y-1">
-          <div className="font-bold text-forest">Default Seeded Admin Credentials:</div>
-          <div>Username: <code className="bg-white px-1.5 py-0.5 rounded border border-[#CBD5CE] font-mono">admin</code></div>
-          <div>Password: <code className="bg-white px-1.5 py-0.5 rounded border border-[#CBD5CE] font-mono">AdminPassword123</code></div>
+          <div className="font-bold text-forest">Administrator Credentials:</div>
+          <div>Username: <code className="bg-white px-1.5 py-0.5 rounded border border-[#CBD5CE] font-mono">abhisheksharma</code></div>
+          <div>Password: <code className="bg-white px-1.5 py-0.5 rounded border border-[#CBD5CE] font-mono">PRABHAT2008</code></div>
         </div>
 
         <div className="pt-2 text-center">

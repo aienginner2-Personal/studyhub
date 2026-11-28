@@ -4,10 +4,10 @@ const db = require('../src/config/db');
 async function createAdmin() {
   await db.initDatabase();
 
-  const username = process.argv[2] || 'admin';
-  const password = process.argv[3] || 'AdminPassword123';
-  const fullName = process.argv[4] || 'System Administrator';
-  const email = process.argv[5] || 'admin@studyhub.edu';
+  const username = process.argv[2] || 'abhisheksharma';
+  const password = process.argv[3] || 'PRABHAT2008';
+  const fullName = process.argv[4] || 'Abhishek Sharma';
+  const email = process.argv[5] || 'aiengineer2@gmail.com';
 
   try {
     const existing = await db.get('SELECT id, username, full_name, email FROM administrators WHERE username = ?', [username]);
