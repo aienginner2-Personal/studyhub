@@ -1,0 +1,29 @@
+{
+  "name": "studyhub-workspace",
+  "version": "1.0.0",
+  "description": "StudyHub - Production Educational Platform for B.Tech CSE & AIML",
+  "private": true,
+  "scripts": {
+    "start": "node backend/src/server.js",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:admin": "cd admin && npm run dev",
+    "dev": "node scripts/start-all.js",
+    "seed": "cd backend && npm run seed",
+    "create-admin": "cd backend && npm run create-admin",
+    "build:frontend": "cd frontend && npm run build",
+    "build:admin": "cd admin && npm run build",
+    "build": "npm run build:frontend && npm run build:admin"
+  },
+  "keywords": [
+    "btech",
+    "cse",
+    "aiml",
+    "education",
+    "notes",
+    "pyq",
+    "studyhub"
+  ],
+  "author": "StudyHub Architecture Team",
+  "license": "ISC"
+}

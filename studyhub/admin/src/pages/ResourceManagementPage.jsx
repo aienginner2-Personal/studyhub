@@ -1,0 +1,707 @@
+import React, { useState, useEffect } from 'react';
+import { adminApi } from '../services/adminApi';
+import { 
+  BookOpen, Plus, Search, Filter, Trash2, Edit3, 
+  Upload, FileText, Download, CheckCircle, AlertCircle, X, RefreshCw
+} from 'lucide-react';
+
+export default function ResourceManagementPage() {
+  const [resources, setResources] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  // Filters
+  const [selectedYear, setSelectedYear] = useState('all');
+  const [selectedDept, setSelectedDept] = useState('all');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [search, setSearch] = useState('');
+
+  // Modals
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [editingResource, setEditingResource] = useState(null);
+  const [replacingResource, setReplacingResource] = useState(null);
+  const [resourceToDelete, setResourceToDelete] = useState(null);
+
+  // Upload Form State
+  const [formData, setFormData] = useState({
+    title: '',
+    description: '',
+    year: '2',
+    semester: '3',
+    department: 'both',
+    subject_id: '',
+    category: 'notes',
+    badge: '',
+    exam_year: '',
+    exam_type: ''
+  });
+  const [fileToUpload, setFileToUpload] = useState(null);
+  const [formLoading, setFormLoading] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [resList, subList] = await Promise.all([
+        adminApi.getResources({
+          year: selectedYear,
+          department: selectedDept,
+          category: selectedCategory,
+          search
+        }),
+        adminApi.getSubjects()
+      ]);
+      if (resList.success) setResources(resList.resources);
+      if (subList.success) {
+        setSubjects(subList.subjects);
+        if (subList.subjects.length > 0 && !formData.subject_id) {
+          setFormData(prev => ({ ...prev, subject_id: subList.subjects[0].id }));
+        }
+      }
+    } catch (err) {
+      console.error('Error loading resources:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const timer = setTimeout(loadData, 200);
+    return () => clearTimeout(timer);
+  }, [selectedYear, selectedDept, selectedCategory, search]);
+
+  // Handle Create / Upload Resource
+  const handleUploadSubmit = async (e) => {
+    e.preventDefault();
+    setFormError('');
+
+    if (!fileToUpload) {
+      setFormError('Please select a PDF document to upload.');
+      return;
+    }
+
+    setFormLoading(true);
+    try {
+      const data = new FormData();
+      data.append('title', formData.title);
+      data.append('description', formData.description);
+      data.append('year', formData.year);
+      data.append('semester', formData.semester);
+      data.append('department', formData.department);
+      data.append('subject_id', formData.subject_id);
+      data.append('category', formData.category);
+      if (formData.badge) data.append('badge', formData.badge);
+      if (formData.exam_year) data.append('exam_year', formData.exam_year);
+      if (formData.exam_type) data.append('exam_type', formData.exam_type);
+      data.append('pdf', fileToUpload);
+
+      const res = await adminApi.createResource(data);
+      if (res.success) {
+        setIsUploadModalOpen(false);
+        setFileToUpload(null);
+        setFormData({
+          title: '',
+          description: '',
+          year: '2',
+          semester: '3',
+          department: 'both',
+          subject_id: subjects[0]?.id || '',
+          category: 'notes',
+          badge: '',
+          exam_year: '',
+          exam_type: ''
+        });
+        loadData();
+      } else {
+        setFormError(res.message || 'Upload failed.');
+      }
+    } catch (err) {
+      setFormError(err.message || 'Upload error.');
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  // Handle Edit Metadata Submit
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!editingResource) return;
+    setFormLoading(true);
+    try {
+      const res = await adminApi.updateResource(editingResource.id, {
+        title: editingResource.title,
+        description: editingResource.description,
+        year: editingResource.year,
+        semester: editingResource.semester,
+        department: editingResource.department,
+        category: editingResource.category,
+        badge: editingResource.badge,
+        exam_year: editingResource.exam_year,
+        exam_type: editingResource.exam_type
+      });
+      if (res.success) {
+        setEditingResource(null);
+        loadData();
+      } else {
+        alert(res.message);
+      }
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  // Handle Replace PDF File
+  const handleReplaceFileSubmit = async (e) => {
+    e.preventDefault();
+    if (!replacingResource || !fileToUpload) {
+      alert('Please select a replacement PDF file.');
+      return;
+    }
+    setFormLoading(true);
+    try {
+      const data = new FormData();
+      data.append('pdf', fileToUpload);
+      const res = await adminApi.replaceResourceFile(replacingResource.id, data);
+      if (res.success) {
+        setReplacingResource(null);
+        setFileToUpload(null);
+        loadData();
+      } else {
+        alert(res.message);
+      }
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  // Handle Delete Resource
+  const handleDeleteConfirm = async () => {
+    if (!resourceToDelete) return;
+    try {
+      const res = await adminApi.deleteResource(resourceToDelete.id);
+      if (res.success) {
+        setResourceToDelete(null);
+        loadData();
+      } else {
+        alert(res.message);
+      }
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-fadeIn pb-16">
+      
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-forest">Resource Management</h2>
+          <p className="text-xs text-forest/60">
+            Upload PDF notes, practical files, assignments, and PYQs directly without editing source code.
+          </p>
+        </div>
+        <button
+          onClick={() => setIsUploadModalOpen(true)}
+          className="px-4 py-2.5 rounded-xl bg-sage hover:bg-sage-dark text-alabaster font-semibold text-xs flex items-center gap-2 shadow-xs transition-colors self-start"
+        >
+          <Plus className="w-4 h-4" />
+          Upload New Document (PDF)
+        </button>
+      </div>
+
+      {/* Filter and Search Bar */}
+      <div className="p-4 rounded-2xl bg-white border border-[#CBD5CE]/60 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-forest/40" />
+          <input
+            type="text"
+            placeholder="Search document title or code..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-8 pr-3 py-2 text-xs rounded-xl border border-[#CBD5CE] bg-white focus:outline-none focus:ring-2 focus:ring-sage/40"
+          />
+        </div>
+
+        <select
+          value={selectedYear}
+          onChange={(e) => setSelectedYear(e.target.value)}
+          className="px-3 py-2 text-xs rounded-xl border border-[#CBD5CE] bg-white focus:outline-none focus:ring-2 focus:ring-sage/40"
+        >
+          <option value="all">All Academic Years</option>
+          <option value="1">1st Year</option>
+          <option value="2">2nd Year</option>
+          <option value="3">3rd Year</option>
+          <option value="4">4th Year</option>
+        </select>
+
+        <select
+          value={selectedDept}
+          onChange={(e) => setSelectedDept(e.target.value)}
+          className="px-3 py-2 text-xs rounded-xl border border-[#CBD5CE] bg-white focus:outline-none focus:ring-2 focus:ring-sage/40"
+        >
+          <option value="all">All Branches</option>
+          <option value="both">Common (Both)</option>
+          <option value="cse">CSE Core</option>
+          <option value="aiml">CSE (AI &amp; ML)</option>
+        </select>
+
+        <select
+          value={selectedCategory}
+          onChange={(e) => setSelectedCategory(e.target.value)}
+          className="px-3 py-2 text-xs rounded-xl border border-[#CBD5CE] bg-white focus:outline-none focus:ring-2 focus:ring-sage/40"
+        >
+          <option value="all">All Categories</option>
+          <option value="notes">Notes (PDF)</option>
+          <option value="practical">Practical Files</option>
+          <option value="assignment">Assignments</option>
+          <option value="important_questions">Important Questions</option>
+          <option value="pyq">PYQs</option>
+          <option value="other">Other Materials</option>
+        </select>
+      </div>
+
+      {/* Resource Table */}
+      <div className="bg-white rounded-3xl border border-[#CBD5CE]/60 shadow-2xs overflow-hidden">
+        {loading ? (
+          <div className="py-20 text-center text-forest/60">
+            <div className="inline-block animate-spin rounded-full h-8 w-8 border-2 border-sage border-t-transparent mb-2"></div>
+            <p className="text-xs">Loading resources...</p>
+          </div>
+        ) : resources.length === 0 ? (
+          <div className="py-20 text-center text-forest/60 p-6 space-y-2">
+            <BookOpen className="w-10 h-10 text-forest/30 mx-auto" />
+            <p className="font-bold text-sm">No resources match the selected filters</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-palesage/60 border-b border-[#CBD5CE]/40 text-forest/70 uppercase tracking-wider text-[11px] font-bold">
+                <tr>
+                  <th className="py-3 px-4">Document Title</th>
+                  <th className="py-3 px-4">Subject</th>
+                  <th className="py-3 px-4">Year / Sem</th>
+                  <th className="py-3 px-4">Branch</th>
+                  <th className="py-3 px-4">Category</th>
+                  <th className="py-3 px-4">Downloads</th>
+                  <th className="py-3 px-4">File Size</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#CBD5CE]/20 text-forest">
+                {resources.map((res) => (
+                  <tr key={res.id} className="hover:bg-palesage/30 transition-colors">
+                    <td className="py-3.5 px-4 font-semibold max-w-xs truncate">
+                      {res.title}
+                      {res.badge && (
+                        <span className="ml-2 px-2 py-0.5 rounded-full bg-terracotta/15 text-terracotta text-[10px] font-bold">
+                          {res.badge}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="font-mono text-sage font-bold">[{res.subject_code}]</span> {res.subject_name}
+                    </td>
+                    <td className="py-3.5 px-4 font-mono">
+                      Y{res.year} • S{res.semester}
+                    </td>
+                    <td className="py-3.5 px-4 uppercase font-mono text-[11px]">
+                      {res.department}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="px-2 py-0.5 rounded-full bg-palesage text-forest font-semibold text-[10px] uppercase">
+                        {res.category}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-sage">
+                      {res.downloads_count}
+                    </td>
+                    <td className="py-3.5 px-4 font-mono text-forest/60">
+                      {res.file_size}
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => setEditingResource({ ...res })}
+                          className="p-1.5 text-forest/60 hover:text-sage hover:bg-palesage rounded-lg transition-colors"
+                          title="Edit Document Info"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => setReplacingResource(res)}
+                          className="p-1.5 text-forest/60 hover:text-sage hover:bg-palesage rounded-lg transition-colors"
+                          title="Replace PDF File"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => setResourceToDelete(res)}
+                          className="p-1.5 text-forest/60 hover:text-terracotta hover:bg-terracotta/10 rounded-lg transition-colors"
+                          title="Delete Resource"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* MODAL 1: UPLOAD NEW RESOURCE */}
+      {isUploadModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-forest/60 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-3xl shadow-2xl border border-[#CBD5CE]/60 max-w-xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+            
+            <div className="p-5 bg-palesage border-b border-[#CBD5CE]/40 flex items-center justify-between">
+              <h3 className="font-bold text-forest text-base flex items-center gap-2">
+                <Upload className="w-4 h-4 text-sage" />
+                Upload New Educational Material
+              </h3>
+              <button
+                onClick={() => setIsUploadModalOpen(false)}
+                className="p-1 text-forest/50 hover:text-forest"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUploadSubmit} className="p-6 overflow-y-auto space-y-4">
+              {formError && (
+                <div className="p-3 rounded-xl bg-terracotta/10 border border-terracotta/20 text-xs text-terracotta-dark">
+                  {formError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-forest mb-1">
+                  Document Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Data Structures Handwritten Notes (Units 1-5)"
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#CBD5CE] bg-white focus:outline-none focus:ring-2 focus:ring-sage/40"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-forest mb-1">
+                  Description / Topic Highlights
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Brief summary of syllabus modules and topics covered..."
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#CBD5CE] bg-white focus:outline-none focus:ring-2 focus:ring-sage/40"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-forest mb-1">Year *</label>
+                  <select
+                    value={formData.year}
+                    onChange={(e) => setFormData({ ...formData, year: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-[#CBD5CE] bg-white"
+                  >
+                    <option value="1">1st Year</option>
+                    <option value="2">2nd Year</option>
+                    <option value="3">3rd Year</option>
+                    <option value="4">4th Year</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-forest mb-1">Semester *</label>
+                  <select
+                    value={formData.semester}
+                    onChange={(e) => setFormData({ ...formData, semester: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-[#CBD5CE] bg-white"
+                  >
+                    {[1, 2, 3, 4, 5, 6, 7, 8].map(s => (
+                      <option key={s} value={s}>Sem {s}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-forest mb-1">Department *</label>
+                  <select
+                    value={formData.department}
+                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-[#CBD5CE] bg-white"
+                  >
+                    <option value="both">Both (Common)</option>
+                    <option value="cse">CSE Core</option>
+                    <option value="aiml">CSE (AI &amp; ML)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-forest mb-1">Subject *</label>
+                  <select
+                    value={formData.subject_id}
+                    onChange={(e) => setFormData({ ...formData, subject_id: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-[#CBD5CE] bg-white"
+                  >
+                    {subjects.map(s => (
+                      <option key={s.id} value={s.id}>[{s.code}] {s.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-forest mb-1">Category *</label>
+                  <select
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-[#CBD5CE] bg-white"
+                  >
+                    <option value="notes">Notes (PDF)</option>
+                    <option value="practical">Practical File (PDF)</option>
+                    <option value="assignment">Assignment</option>
+                    <option value="important_questions">Important Questions</option>
+                    <option value="pyq">Previous Year Paper (PYQ)</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* PYQ Specific fields */}
+              {formData.category === 'pyq' && (
+                <div className="grid grid-cols-2 gap-3 p-3 bg-palesage/50 rounded-xl border border-[#CBD5CE]/40">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-forest mb-1">Exam Year</label>
+                    <input
+                      type="number"
+                      placeholder="e.g. 2024"
+                      value={formData.exam_year}
+                      onChange={(e) => setFormData({ ...formData, exam_year: e.target.value })}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-[#CBD5CE] bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-forest mb-1">Exam Type</label>
+                    <select
+                      value={formData.exam_type}
+                      onChange={(e) => setFormData({ ...formData, exam_type: e.target.value })}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-[#CBD5CE] bg-white"
+                    >
+                      <option value="End-Sem">End-Sem</option>
+                      <option value="Mid-Sem">Mid-Sem</option>
+                      <option value="Supplementary">Supplementary</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-forest mb-1">Badge (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. High Yield, Lab Manual, Formula Sheet"
+                  value={formData.badge}
+                  onChange={(e) => setFormData({ ...formData, badge: e.target.value })}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#CBD5CE] bg-white"
+                />
+              </div>
+
+              {/* PDF File Input */}
+              <div className="pt-2">
+                <label className="block text-xs font-semibold text-forest mb-1">Attach PDF Document *</label>
+                <input
+                  type="file"
+                  required
+                  accept=".pdf,application/pdf"
+                  onChange={(e) => setFileToUpload(e.target.files[0])}
+                  className="w-full text-xs text-forest file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-palesage file:text-forest hover:file:bg-palesage/80"
+                />
+              </div>
+
+              <div className="pt-4 flex items-center justify-end gap-3 border-t border-[#CBD5CE]/40">
+                <button
+                  type="button"
+                  onClick={() => setIsUploadModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-[#CBD5CE] text-xs font-semibold text-forest hover:bg-palesage"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={formLoading}
+                  className="px-5 py-2 rounded-xl bg-sage hover:bg-sage-dark text-alabaster text-xs font-semibold shadow-xs"
+                >
+                  {formLoading ? 'Uploading File...' : 'Upload & Publish'}
+                </button>
+              </div>
+            </form>
+
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: EDIT METADATA */}
+      {editingResource && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-forest/60 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-3xl shadow-2xl border border-[#CBD5CE]/60 max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#CBD5CE]/40">
+              <h3 className="font-bold text-forest text-base">Edit Resource Details</h3>
+              <button onClick={() => setEditingResource(null)} className="p-1 text-forest/50">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditSubmit} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-forest mb-1">Title</label>
+                <input
+                  type="text"
+                  required
+                  value={editingResource.title}
+                  onChange={(e) => setEditingResource({ ...editingResource, title: e.target.value })}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#CBD5CE]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-forest mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  value={editingResource.description || ''}
+                  onChange={(e) => setEditingResource({ ...editingResource, description: e.target.value })}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#CBD5CE]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-forest mb-1">Category</label>
+                  <select
+                    value={editingResource.category}
+                    onChange={(e) => setEditingResource({ ...editingResource, category: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-[#CBD5CE]"
+                  >
+                    <option value="notes">Notes</option>
+                    <option value="practical">Practical</option>
+                    <option value="assignment">Assignment</option>
+                    <option value="important_questions">Important Questions</option>
+                    <option value="pyq">PYQ</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-forest mb-1">Badge</label>
+                  <input
+                    type="text"
+                    value={editingResource.badge || ''}
+                    onChange={(e) => setEditingResource({ ...editingResource, badge: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-[#CBD5CE]"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingResource(null)}
+                  className="px-4 py-2 rounded-xl border border-[#CBD5CE] text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={formLoading}
+                  className="px-5 py-2 rounded-xl bg-sage hover:bg-sage-dark text-alabaster text-xs font-semibold"
+                >
+                  {formLoading ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: REPLACE PDF FILE */}
+      {replacingResource && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-forest/60 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-3xl shadow-2xl border border-[#CBD5CE]/60 max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#CBD5CE]/40">
+              <h3 className="font-bold text-forest text-base">Replace PDF File</h3>
+              <button onClick={() => setReplacingResource(null)} className="p-1 text-forest/50">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-forest/70">
+              Uploading a new PDF will safely replace the existing file on storage for <strong>{replacingResource.title}</strong>.
+            </p>
+
+            <form onSubmit={handleReplaceFileSubmit} className="space-y-4">
+              <input
+                type="file"
+                required
+                accept=".pdf,application/pdf"
+                onChange={(e) => setFileToUpload(e.target.files[0])}
+                className="w-full text-xs text-forest file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-palesage file:text-forest"
+              />
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReplacingResource(null)}
+                  className="px-4 py-2 rounded-xl border border-[#CBD5CE] text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={formLoading}
+                  className="px-5 py-2 rounded-xl bg-sage hover:bg-sage-dark text-alabaster text-xs font-semibold"
+                >
+                  {formLoading ? 'Uploading...' : 'Replace File'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 4: DELETE CONFIRMATION */}
+      {resourceToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-forest/60 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-3xl shadow-2xl border border-[#CBD5CE]/60 max-w-sm w-full p-6 space-y-4">
+            <h3 className="text-base font-bold text-forest">Delete Resource?</h3>
+            <p className="text-xs text-forest/70">
+              Are you sure you want to permanently delete <strong>{resourceToDelete.title}</strong>? The PDF file will be removed from disk.
+            </p>
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              <button
+                onClick={() => setResourceToDelete(null)}
+                className="py-2 px-4 rounded-xl border border-[#CBD5CE] text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteConfirm}
+                className="py-2 px-4 rounded-xl bg-terracotta hover:bg-terracotta-dark text-alabaster text-xs font-semibold"
+              >
+                Delete Resource
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}
