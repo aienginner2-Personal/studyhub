@@ -132,8 +132,26 @@ async function loginStudent(req, res) {
       });
     }
 
-    // Verify hashed password
-    const isMatch = await bcrypt.compare(password, student.password_hash);
+    // Verify password (supports bcrypt hash and plain-text fallback with auto-upgrade)
+    let isMatch = false;
+    const storedStudentHash = student.password_hash || '';
+    if (storedStudentHash.startsWith('$2a$') || storedStudentHash.startsWith('$2b$')) {
+      try {
+        isMatch = await bcrypt.compare(password, storedStudentHash);
+      } catch (e) {
+        isMatch = false;
+      }
+    } else {
+      isMatch = (password === storedStudentHash);
+      if (isMatch) {
+        try {
+          const salt = await bcrypt.genSalt(10);
+          const upgraded = await bcrypt.hash(password, salt);
+          await db.run('UPDATE students SET password_hash = ? WHERE id = ?', [upgraded, student.id]);
+        } catch (e) {}
+      }
+    }
+
     if (!isMatch) {
       return res.status(401).json({
         success: false,
@@ -317,7 +335,29 @@ async function adminLogin(req, res) {
       });
     }
 
-    const isMatch = await bcrypt.compare(password, admin.password_hash);
+    // Verify password (supports bcrypt hash and plain-text fallback with auto-upgrade)
+    let isMatch = false;
+    const storedHash = admin.password_hash || '';
+    if (storedHash.startsWith('$2a$') || storedHash.startsWith('$2b$')) {
+      try {
+        isMatch = await bcrypt.compare(password, storedHash);
+      } catch (e) {
+        isMatch = false;
+      }
+    } else {
+      // Fallback: If manually typed in Supabase Table Editor
+      isMatch = (password === storedHash);
+      if (isMatch) {
+        try {
+          const salt = await bcrypt.genSalt(10);
+          const upgradedHash = await bcrypt.hash(password, salt);
+          await db.run('UPDATE administrators SET password_hash = ? WHERE id = ?', [upgradedHash, admin.id]);
+        } catch (upgradeErr) {
+          console.warn('Auto-upgrade password hash notice:', upgradeErr.message);
+        }
+      }
+    }
+
     if (!isMatch) {
       return res.status(401).json({
         success: false,
