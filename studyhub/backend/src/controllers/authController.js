@@ -398,7 +398,7 @@ async function adminLogin(req, res) {
     console.error('Admin login error:', error);
     return res.status(500).json({
       success: false,
-      message: 'Admin login failed.'
+      message: error.message ? `Login error: ${error.message}` : 'Admin login failed.'
     });
   }
 }
