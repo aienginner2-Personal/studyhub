@@ -1,4 +1,3 @@
-const sqlite3 = require('sqlite3').verbose();
 const fs = require('fs');
 const path = require('path');
 const environment = require('./environment');
@@ -10,6 +9,7 @@ let pgPool = null;
  * Initialize database connection and ensure tables exist
  */
 async function initDatabase() {
+  // 1. PostgreSQL (Recommended for Production & Cloud: Supabase, Neon, Render Postgres)
   if (environment.dbType === 'postgres' && environment.databaseUrl) {
     try {
       const { Pool } = require('pg');
@@ -17,22 +17,35 @@ async function initDatabase() {
         connectionString: environment.databaseUrl,
         ssl: environment.pgSsl ? { rejectUnauthorized: false } : false
       });
-      console.log(' Connected to PostgreSQL database pool.');
-      
-      // Run postgres schema if needed
-      const schemaPath = path.resolve(__dirname, '../../database/schema/schema.sql');
+
+      // Test PostgreSQL connection
+      await pgPool.query('SELECT 1');
+      console.log('✅ Connected to PostgreSQL database pool.');
+
+      // Run schema if needed
+      const schemaPath = path.resolve(__dirname, '../../../database/schema/schema.sql');
       if (fs.existsSync(schemaPath)) {
         const schemaSql = fs.readFileSync(schemaPath, 'utf8');
         await pgPool.query(schemaSql);
-        console.log(' PostgreSQL schema verified.');
+        console.log('✅ PostgreSQL schema verified and ready.');
       }
       return;
     } catch (err) {
-      console.warn('⚠️ PostgreSQL connection failed, falling back to SQLite:', err.message);
+      console.warn('⚠️ PostgreSQL connection failed, checking SQLite fallback:', err.message);
     }
   }
 
-  // Default to SQLite
+  // 2. SQLite (Zero-config local database)
+  // Lazy-load sqlite3 inside function to avoid top-level load errors on cloud containers
+  let sqlite3;
+  try {
+    sqlite3 = require('sqlite3').verbose();
+  } catch (err) {
+    console.error('❌ Failed to load SQLite native driver:', err.message);
+    console.error('💡 Hint: On cloud providers like Render, set DATABASE_URL (Supabase/PostgreSQL) or use build command: npm rebuild sqlite3 --build-from-source');
+    throw err;
+  }
+
   const dbDir = path.dirname(environment.sqlitePath);
   if (!fs.existsSync(dbDir)) {
     fs.mkdirSync(dbDir, { recursive: true });
@@ -44,22 +57,19 @@ async function initDatabase() {
         console.error('❌ Failed to open SQLite database:', err.message);
         return reject(err);
       }
-      console.log(` Connected to SQLite database at: ${environment.sqlitePath}`);
-      
+      console.log(`✅ Connected to SQLite database at: ${environment.sqlitePath}`);
+
       // Enable foreign keys
       db.run('PRAGMA foreign_keys = ON;', (pragmaErr) => {
-        if (pragmaErr) console.warn('Could not enable foreign keys:', pragmaErr.message);
-
-        // Execute initial SQLite schema
         const schemaFile = path.resolve(__dirname, '../../../database/schema/sqlite_schema.sql');
         if (fs.existsSync(schemaFile)) {
           const sql = fs.readFileSync(schemaFile, 'utf8');
           db.exec(sql, (execErr) => {
             if (execErr) {
-              console.error('❌ Error executing SQLite schema:', execErr.message);
-              return reject(execErr);
+              console.warn('⚠️ SQLite schema notice:', execErr.message);
+            } else {
+              console.log('✅ SQLite schema verified and ready.');
             }
-            console.log(' SQLite schema verified and ready.');
             resolve();
           });
         } else {
@@ -70,17 +80,14 @@ async function initDatabase() {
   });
 }
 
-/**
- * Execute single row retrieval
- */
 function get(sql, params = []) {
   if (pgPool) {
-    // Convert ? to $1, $2 for postgres
     let index = 1;
     const pgSql = sql.replace(/\?/g, () => `$${index++}`);
     return pgPool.query(pgSql, params).then(res => res.rows[0] || null);
   }
   return new Promise((resolve, reject) => {
+    if (!db) return reject(new Error('Database not initialized'));
     db.get(sql, params, (err, row) => {
       if (err) reject(err);
       else resolve(row || null);
@@ -88,9 +95,6 @@ function get(sql, params = []) {
   });
 }
 
-/**
- * Execute multiple rows retrieval
- */
 function all(sql, params = []) {
   if (pgPool) {
     let index = 1;
@@ -98,6 +102,7 @@ function all(sql, params = []) {
     return pgPool.query(pgSql, params).then(res => res.rows || []);
   }
   return new Promise((resolve, reject) => {
+    if (!db) return reject(new Error('Database not initialized'));
     db.all(sql, params, (err, rows) => {
       if (err) reject(err);
       else resolve(rows || []);
@@ -105,9 +110,6 @@ function all(sql, params = []) {
   });
 }
 
-/**
- * Execute INSERT / UPDATE / DELETE
- */
 function run(sql, params = []) {
   if (pgPool) {
     let index = 1;
@@ -118,24 +120,10 @@ function run(sql, params = []) {
     }));
   }
   return new Promise((resolve, reject) => {
+    if (!db) return reject(new Error('Database not initialized'));
     db.run(sql, params, function (err) {
       if (err) reject(err);
       else resolve({ changes: this.changes, lastID: this.lastID });
-    });
-  });
-}
-
-/**
- * Execute raw statements block
- */
-function exec(sql) {
-  if (pgPool) {
-    return pgPool.query(sql);
-  }
-  return new Promise((resolve, reject) => {
-    db.exec(sql, (err) => {
-      if (err) reject(err);
-      else resolve();
     });
   });
 }
@@ -144,6 +132,5 @@ module.exports = {
   initDatabase,
   get,
   all,
-  run,
-  exec
+  run
 };
