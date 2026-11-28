@@ -34,4 +34,8 @@ router.get('/feedback/export', adminController.exportFeedbackCsv);
 // 6. Analytics Charts Data
 router.get('/analytics', adminController.getDetailedAnalytics);
 
+// 7. Security: Change Admin Password & Profile
+router.post('/change-password', adminController.changeAdminPassword);
+router.put('/profile', adminController.updateAdminProfile);
+
 module.exports = router;

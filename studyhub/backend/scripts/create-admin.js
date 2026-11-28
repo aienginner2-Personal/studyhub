@@ -6,20 +6,20 @@ async function createAdmin() {
 
   const username = process.argv[2] || 'admin';
   const password = process.argv[3] || 'AdminPassword123';
-  const email = process.argv[4] || 'admin@studyhub.edu';
-  const fullName = 'System Administrator';
+  const fullName = process.argv[4] || 'System Administrator';
+  const email = process.argv[5] || 'admin@studyhub.edu';
 
   try {
-    const existing = await db.get('SELECT id, username FROM administrators WHERE username = ?', [username]);
+    const existing = await db.get('SELECT id, username, full_name, email FROM administrators WHERE username = ?', [username]);
     const salt = await bcrypt.genSalt(10);
     const hash = await bcrypt.hash(password, salt);
 
     if (existing) {
       await db.run(
-        'UPDATE administrators SET password_hash = ?, email = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-        [hash, email, existing.id]
+        'UPDATE administrators SET password_hash = ?, full_name = ?, email = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        [hash, fullName, email, existing.id]
       );
-      console.log(`✅ Administrator account "${username}" updated with new password.`);
+      console.log(`✅ Administrator account "${username}" updated successfully!`);
     } else {
       await db.run(
         `INSERT INTO administrators (username, email, full_name, password_hash, role, is_active)
@@ -30,10 +30,11 @@ async function createAdmin() {
     }
 
     console.log('----------------------------------------------------');
-    console.log(`👤 Username: ${username}`);
-    console.log(`🔑 Password: ${password}`);
-    console.log(`📧 Email:    ${email}`);
-    console.log(`🛡️ Role:     super_admin`);
+    console.log(`👤 Username:  ${username}`);
+    console.log(`🏷️  Full Name: ${fullName}`);
+    console.log(`🔑 Password:  ${password}`);
+    console.log(`📧 Email:     ${email}`);
+    console.log(`🛡️ Role:      super_admin`);
     console.log('----------------------------------------------------');
     process.exit(0);
   } catch (err) {

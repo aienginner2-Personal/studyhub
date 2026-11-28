@@ -174,5 +174,24 @@ export const adminApi = {
       headers: getAdminHeaders()
     });
     return res.json();
+  },
+
+  // Security
+  async changePassword(current_password, new_password, confirm_password) {
+    const res = await fetch(`${API_BASE}/admin/change-password`, {
+      method: 'POST',
+      headers: getAdminHeaders(),
+      body: JSON.stringify({ current_password, new_password, confirm_password })
+    });
+    return res.json();
+  },
+
+  async updateProfile(profileData) {
+    const res = await fetch(`${API_BASE}/admin/profile`, {
+      method: 'PUT',
+      headers: getAdminHeaders(),
+      body: JSON.stringify(profileData)
+    });
+    return res.json();
   }
 };

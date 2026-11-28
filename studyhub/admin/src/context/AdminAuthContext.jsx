@@ -52,7 +52,8 @@ export function AdminAuthProvider({ children }) {
         isAuthenticated: !!admin,
         isLoading,
         login,
-        logout
+        logout,
+        updateAdminData: (data) => setAdmin(prev => ({ ...prev, ...data }))
       }}
     >
       {children}

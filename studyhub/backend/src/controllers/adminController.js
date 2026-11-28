@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const storageService = require('../services/storageService');
 const { appendFeedbackToGoogleSheet, syncAllPendingFeedback } = require('../services/googleSheetsService');
@@ -525,6 +526,94 @@ async function getDetailedAnalytics(req, res) {
   }
 }
 
+/**
+ * Change Administrator Password
+ */
+async function changeAdminPassword(req, res) {
+  try {
+    const { current_password, new_password, confirm_password } = req.body;
+
+    if (!current_password || !new_password) {
+      return res.status(400).json({ success: false, message: 'Please provide both current and new password.' });
+    }
+
+    if (new_password !== confirm_password) {
+      return res.status(400).json({ success: false, message: 'New password and confirmation do not match.' });
+    }
+
+    if (new_password.length < 6) {
+      return res.status(400).json({ success: false, message: 'New password must be at least 6 characters long.' });
+    }
+
+    const admin = await db.get('SELECT id, password_hash FROM administrators WHERE id = ?', [req.admin.id]);
+    if (!admin) {
+      return res.status(404).json({ success: false, message: 'Admin account not found.' });
+    }
+
+    const isMatch = await bcrypt.compare(current_password, admin.password_hash);
+    if (!isMatch) {
+      return res.status(401).json({ success: false, message: 'Current password is incorrect.' });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const newHash = await bcrypt.hash(new_password, salt);
+
+    await db.run(
+      'UPDATE administrators SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [newHash, admin.id]
+    );
+
+    return res.json({ success: true, message: 'Admin password changed successfully!' });
+  } catch (error) {
+    console.error('Change password error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update password.' });
+  }
+}
+
+/**
+ * Update Admin Profile (Full Name, Username, Email)
+ */
+async function updateAdminProfile(req, res) {
+  try {
+    const { full_name, username, email } = req.body;
+
+    if (!full_name && !username && !email) {
+      return res.status(400).json({ success: false, message: 'Please provide details to update.' });
+    }
+
+    if (username) {
+      const existing = await db.get(
+        'SELECT id FROM administrators WHERE (username = ? OR email = ?) AND id != ?',
+        [username.trim(), (email || '').trim(), req.admin.id]
+      );
+      if (existing) {
+        return res.status(409).json({ success: false, message: 'Username or email already in use by another admin.' });
+      }
+    }
+
+    await db.run(
+      `UPDATE administrators SET
+        full_name = COALESCE(?, full_name),
+        username = COALESCE(?, username),
+        email = COALESCE(?, email),
+        updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+      [
+        full_name ? full_name.trim() : null,
+        username ? username.trim() : null,
+        email ? email.trim() : null,
+        req.admin.id
+      ]
+    );
+
+    const updated = await db.get('SELECT id, username, email, full_name, role FROM administrators WHERE id = ?', [req.admin.id]);
+    return res.json({ success: true, message: 'Profile updated successfully!', admin: updated });
+  } catch (error) {
+    console.error('Update profile error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update profile.' });
+  }
+}
+
 module.exports = {
   getDashboardOverview,
   getStudentsList,
@@ -540,5 +629,7 @@ module.exports = {
   getAllFeedback,
   triggerSheetsSync,
   exportFeedbackCsv,
-  getDetailedAnalytics
+  getDetailedAnalytics,
+  changeAdminPassword,
+  updateAdminProfile
 };
