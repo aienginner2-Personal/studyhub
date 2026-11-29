@@ -17,19 +17,22 @@ export default function HomePage({ onSelectResource, onNavigate }) {
   useEffect(() => {
     async function loadHomeData() {
       try {
-        const [statsRes, resourcesRes] = await Promise.all([
+        const results = await Promise.allSettled([
           api.getPortalStats(),
           api.getResources({ limit: 20 })
         ]);
 
-        if (statsRes.success) {
-          setStats(statsRes.stats);
+        const statsResult = results[0];
+        const resourcesResult = results[1];
+
+        if (statsResult.status === 'fulfilled' && statsResult.value.success) {
+          setStats(statsResult.value.stats);
         }
 
-        if (resourcesRes.success && resourcesRes.resources) {
-          const all = resourcesRes.resources;
+        if (resourcesResult.status === 'fulfilled' && resourcesResult.value.success && resourcesResult.value.resources) {
+          const all = resourcesResult.value.resources;
           setLatestResources(all.slice(0, 6));
-          const sortedByDownloads = [...all].sort((a, b) => b.downloads_count - a.downloads_count);
+          const sortedByDownloads = [...all].sort((a, b) => (b.downloads_count || 0) - (a.downloads_count || 0));
           setPopularResources(sortedByDownloads.slice(0, 4));
         }
       } catch (err) {
@@ -272,65 +275,84 @@ export default function HomePage({ onSelectResource, onNavigate }) {
           </a>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {latestResources.map((res) => (
-            <div
-              key={res.id}
-              className="p-5 rounded-2xl bg-palesage border border-[#CBD5CE]/50 flex flex-col justify-between hover:border-sage/50 transition-colors"
+        {latestResources.length === 0 ? (
+          <div className="p-8 rounded-3xl bg-white border border-[#CBD5CE]/60 text-center space-y-3">
+            <BookOpen className="w-8 h-8 text-forest/30 mx-auto" />
+            <p className="text-sm font-semibold text-forest">No documents uploaded in this view yet</p>
+            <p className="text-xs text-forest/65 max-w-md mx-auto">
+              Curriculum notes, lab experiments, and university question papers are organized by academic year.
+            </p>
+            <a
+              href="/?page=resources"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage hover:bg-sage-dark text-alabaster text-xs font-semibold"
             >
-              <div className="space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="px-2 py-0.5 rounded-md bg-white border border-[#CBD5CE] text-[10px] font-mono font-bold text-forest">
-                    {res.subject_code}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    {res.badge && (
-                      <span className="px-2 py-0.5 rounded-full bg-terracotta/15 text-terracotta font-semibold text-[10px]">
-                        {res.badge}
-                      </span>
-                    )}
-                    <span className="px-2 py-0.5 rounded-full bg-sage/15 text-sage font-semibold text-[10px] uppercase">
-                      {res.category}
+              <span>Explore All Curriculum Resources</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {latestResources.map((res) => (
+              <div
+                key={res.id}
+                className="p-5 rounded-2xl bg-palesage border border-[#CBD5CE]/50 flex flex-col justify-between hover:border-sage/50 transition-colors"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="px-2 py-0.5 rounded-md bg-white border border-[#CBD5CE] text-[10px] font-mono font-bold text-forest">
+                      {res.subject_code}
                     </span>
+                    <div className="flex items-center gap-1.5">
+                      {res.badge && (
+                        <span className="px-2 py-0.5 rounded-full bg-terracotta/15 text-terracotta font-semibold text-[10px]">
+                          {res.badge}
+                        </span>
+                      )}
+                      <span className="px-2 py-0.5 rounded-full bg-sage/15 text-sage font-semibold text-[10px] uppercase">
+                        {res.category}
+                      </span>
+                    </div>
+                  </div>
+
+                  <h3 className="font-bold text-forest text-sm line-clamp-2 leading-snug">
+                    {res.title}
+                  </h3>
+
+                  <p className="text-xs text-forest/70 line-clamp-2 leading-relaxed">
+                    {res.description || 'Complete syllabus coverage with essential questions.'}
+                  </p>
+
+                  <div className="flex items-center gap-2 text-[11px] text-forest/60 pt-1 font-mono">
+                    <span>Year {res.year}</span>
+                    <span>•</span>
+                    <span>Sem {res.semester}</span>
+                    <span>•</span>
+                    <span>{res.file_size}</span>
                   </div>
                 </div>
 
-                <h3 className="font-bold text-forest text-sm line-clamp-2 leading-snug">
-                  {res.title}
-                </h3>
-
-                <p className="text-xs text-forest/70 line-clamp-2 leading-relaxed">
-                  {res.description || 'Complete syllabus coverage with essential questions.'}
-                </p>
-
-                <div className="flex items-center gap-2 text-[11px] text-forest/60 pt-1 font-mono">
-                  <span>Year {res.year}</span>
-                  <span>•</span>
-                  <span>Sem {res.semester}</span>
-                  <span>•</span>
-                  <span>{res.file_size}</span>
+                <div className="pt-4 mt-3 border-t border-[#CBD5CE]/40 flex items-center justify-between gap-2">
+                  <button
+                    onClick={() => onSelectResource(res)}
+                    className="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5CE] text-xs font-medium text-forest hover:bg-palesage flex items-center gap-1 transition-colors"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    Preview
+                  </button>
+                  <button
+                    onClick={() => handleDownload(res)}
+                    className="px-3 py-1.5 rounded-lg bg-sage hover:bg-sage-dark text-alabaster text-xs font-semibold flex items-center gap-1 transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download
+                  </button>
                 </div>
               </div>
-
-              <div className="pt-4 mt-3 border-t border-[#CBD5CE]/40 flex items-center justify-between gap-2">
-                <button
-                  onClick={() => onSelectResource(res)}
-                  className="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5CE] text-xs font-medium text-forest hover:bg-palesage flex items-center gap-1 transition-colors"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  Preview
-                </button>
-                <button
-                  onClick={() => handleDownload(res)}
-                  className="px-3 py-1.5 rounded-lg bg-sage hover:bg-sage-dark text-alabaster text-xs font-semibold flex items-center gap-1 transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Download
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* 5. POPULAR STUDY RESOURCES */}

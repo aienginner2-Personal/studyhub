@@ -30,7 +30,7 @@ async function getAllResources(req, res) {
 
     if (department && department !== 'all') {
       // 'both' applies to both cse and aiml
-      query += ' AND (department = ? OR department = "both")';
+      query += " AND (department = ? OR department = 'both')";
       params.push(department);
     }
 
@@ -39,7 +39,7 @@ async function getAllResources(req, res) {
       params.push(parseInt(semester, 10));
     }
 
-    if (subject_id) {
+    if (subject_id && subject_id !== 'all') {
       query += ' AND subject_id = ?';
       params.push(subject_id);
     }
@@ -55,7 +55,7 @@ async function getAllResources(req, res) {
       params.push(term, term, term, term);
     }
 
-    query += ' ORDER BY year ASC, semester ASC, title ASC';
+    query += ' ORDER BY created_at DESC, year ASC, semester ASC, title ASC';
 
     const resources = await db.all(query, params);
 
@@ -174,7 +174,9 @@ async function previewResource(req, res) {
     }
 
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(resource.title)}.pdf"`);
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(resource.title || 'document')}.pdf"`);
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.removeHeader('X-Frame-Options');
     
     const fileStream = fs.createReadStream(physicalPath);
     fileStream.pipe(res);
@@ -197,7 +199,7 @@ async function getSubjects(req, res) {
       params.push(parseInt(year, 10));
     }
     if (department && department !== 'all') {
-      query += ' AND (department = ? OR department = "both")';
+      query += " AND (department = ? OR department = 'both')";
       params.push(department);
     }
 

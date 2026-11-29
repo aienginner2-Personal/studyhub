@@ -15,15 +15,20 @@ const adminRoutes = require('./routes/adminRoutes');
 
 const app = express();
 
-// Security Headers with Helmet
+// Security Headers with Helmet - configured to allow PDF previews in iframes
 app.use(helmet({
-  crossOriginResourcePolicy: { policy: "cross-origin" }
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+  crossOriginEmbedderPolicy: false,
+  frameguard: false, // Allows PDF preview modals on frontend domains
+  contentSecurityPolicy: false
 }));
 
-// CORS Configuration - Permissive for dev, supports frontend and admin portals
+// CORS Configuration - Permissive for dev, supports frontend and admin portals & all Vercel previews
 const allowedOrigins = [
   environment.frontendUrl,
   environment.adminUrl,
+  'https://studyhub-two-theta.vercel.app',
+  'https://studyhub-ld6t.vercel.app',
   'http://localhost:3000',
   'http://localhost:3001',
   'http://localhost:5173',
@@ -36,7 +41,13 @@ app.use(cors({
   origin: function (origin, callback) {
     // Allow requests with no origin (like mobile apps, curl, postman)
     if (!origin) return callback(null, true);
-    if (allowedOrigins.indexOf(origin) !== -1 || environment.nodeEnv === 'development') {
+    if (
+      allowedOrigins.indexOf(origin) !== -1 ||
+      origin.endsWith('.vercel.app') ||
+      origin.includes('vercel.app') ||
+      origin.includes('studyhub') ||
+      environment.nodeEnv === 'development'
+    ) {
       return callback(null, true);
     }
     return callback(new Error('CORS policy does not allow access from this origin.'));
