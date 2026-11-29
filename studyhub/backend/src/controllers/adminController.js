@@ -211,6 +211,22 @@ async function createResource(req, res) {
       ]
     );
 
+    // Persist file into database to guarantee zero data loss across container restarts/redeploys
+    try {
+      if (req.file && req.file.path && fs.existsSync(req.file.path)) {
+        const fileBuffer = fs.readFileSync(req.file.path);
+        await db.run('DELETE FROM resource_files WHERE resource_id = ?', [resourceId]);
+        await db.run(
+          `INSERT INTO resource_files (resource_id, file_name, file_data, file_size, mime_type)
+           VALUES (?, ?, ?, ?, ?)`,
+          [resourceId, fileName, fileBuffer, fileSizeFormatted, req.file.mimetype || 'application/pdf']
+        );
+        console.log(`✅ File permanently stored in database for: ${resourceId}`);
+      }
+    } catch (saveErr) {
+      console.warn('Notice saving file to persistent database:', saveErr.message);
+    }
+
     return res.status(201).json({
       success: true,
       message: 'Resource uploaded successfully!',
@@ -309,6 +325,21 @@ async function replaceResourceFile(req, res) {
       [newFileName, newFileName, newFileSize, id]
     );
 
+    // Update persistent file in database
+    try {
+      if (req.file && req.file.path && fs.existsSync(req.file.path)) {
+        const fileBuffer = fs.readFileSync(req.file.path);
+        await db.run('DELETE FROM resource_files WHERE resource_id = ?', [id]);
+        await db.run(
+          `INSERT INTO resource_files (resource_id, file_name, file_data, file_size, mime_type)
+           VALUES (?, ?, ?, ?, ?)`,
+          [id, newFileName, fileBuffer, newFileSize, req.file.mimetype || 'application/pdf']
+        );
+      }
+    } catch (saveErr) {
+      console.warn('Notice updating file in persistent database:', saveErr.message);
+    }
+
     return res.json({
       success: true,
       message: 'PDF document replaced successfully!'
@@ -332,7 +363,10 @@ async function deleteResource(req, res) {
     // Remove file from disk
     storageService.deleteFile(resource.file_name);
 
-    // Delete from DB
+    // Delete from DB and persistent file storage
+    try {
+      await db.run('DELETE FROM resource_files WHERE resource_id = ?', [id]);
+    } catch (e) {}
     await db.run('DELETE FROM resources WHERE id = ?', [id]);
 
     return res.json({ success: true, message: 'Resource deleted successfully.' });

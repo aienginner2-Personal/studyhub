@@ -42,6 +42,41 @@ const defaultSubjects = [
 ];
 
 /**
+ * Automatically resolve and order connection candidate URLs.
+ * If user provided direct Supabase domain db.<ref>.supabase.co,
+ * automatically generates the IPv4 Pooler URLs so Render can connect without IPv6 failure.
+ */
+function getCandidatePgUrls(rawUrl) {
+  const candidates = [];
+  if (!rawUrl) return candidates;
+
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname;
+    const match = host.match(/^db\.([a-z0-9_-]+)\.supabase\.co$/i);
+    if (match) {
+      const ref = match[1];
+      // 1. Transaction Pooler on port 6543 (IPv4)
+      const u6543 = new URL(rawUrl);
+      u6543.hostname = 'aws-0-ap-northeast-1.pooler.supabase.com';
+      u6543.port = '6543';
+      if (u6543.username === 'postgres') u6543.username = `postgres.${ref}`;
+      candidates.push({ url: u6543.toString(), desc: 'Supabase Tokyo IPv4 Transaction Pooler (:6543)' });
+
+      // 2. Session Pooler on port 5432 (IPv4)
+      const u5432 = new URL(rawUrl);
+      u5432.hostname = 'aws-0-ap-northeast-1.pooler.supabase.com';
+      u5432.port = '5432';
+      if (u5432.username === 'postgres') u5432.username = `postgres.${ref}`;
+      candidates.push({ url: u5432.toString(), desc: 'Supabase Tokyo IPv4 Session Pooler (:5432)' });
+    }
+  } catch (e) {}
+
+  candidates.push({ url: rawUrl, desc: 'Configured DATABASE_URL' });
+  return candidates;
+}
+
+/**
  * Initialize SQLite database as guaranteed baseline
  */
 function initSqliteBaseline() {
@@ -138,107 +173,119 @@ function initSqliteBaseline() {
  * Initialize database connection and ensure tables exist
  */
 async function initDatabase() {
-  // 1. Always initialize SQLite first so a working database is guaranteed
+  // 1. Always initialize SQLite baseline so an immediate fallback is ready
   await initSqliteBaseline();
 
   // 2. Attempt PostgreSQL (Supabase, Neon, Render) if configured
-  if (environment.dbType === 'postgres' && environment.databaseUrl) {
-    try {
-      const { Pool } = require('pg');
+  const shouldTryPostgres = environment.databaseUrl && 
+    (environment.dbType === 'postgres' || environment.databaseUrl.startsWith('postgres'));
 
-      const isRemote = environment.databaseUrl.includes('supabase.co') ||
-                       environment.databaseUrl.includes('supabase.com') ||
-                       environment.databaseUrl.includes('pooler.supabase.com') ||
-                       environment.databaseUrl.includes('neon.tech') ||
-                       environment.databaseUrl.includes('render.com') ||
-                       !environment.databaseUrl.includes('localhost');
+  if (shouldTryPostgres) {
+    const { Pool } = require('pg');
+    const candidateUrls = getCandidatePgUrls(environment.databaseUrl);
 
-      const sslConfig = (environment.pgSsl || isRemote) ? { rejectUnauthorized: false } : false;
-
-      const candidatePool = new Pool({
-        connectionString: environment.databaseUrl,
-        ssl: sslConfig,
-        connectionTimeoutMillis: 5000 // 5s timeout to prevent blocking on unreachable IPv6
-      });
-
-      // Test connection with timeout
-      await candidatePool.query('SELECT 1');
-      pgPool = candidatePool;
-      console.log('✅ Connected to PostgreSQL database pool.');
-
-      // Look for schema.sql across possible project paths
-      const possibleSchemaPaths = [
-        path.resolve(__dirname, '../../../database/schema/schema.sql'),
-        path.resolve(__dirname, '../../database/schema/schema.sql'),
-        path.resolve(process.cwd(), 'database/schema/schema.sql'),
-        path.resolve(process.cwd(), '../database/schema/schema.sql'),
-        path.resolve(process.cwd(), 'studyhub/database/schema/schema.sql')
-      ];
-
-      const schemaPath = possibleSchemaPaths.find(p => fs.existsSync(p));
-      if (schemaPath) {
-        const schemaSql = fs.readFileSync(schemaPath, 'utf8');
-        await pgPool.query(schemaSql);
-        console.log('✅ PostgreSQL schema verified and ready.');
-      }
-
-      // Ensure primary administrator account (abhisheksharma / PRABHAT2008) is active and updated
+    for (const candidate of candidateUrls) {
       try {
-        const bcrypt = require('bcryptjs');
-        const salt = await bcrypt.genSalt(10);
-        const abhiHash = await bcrypt.hash('PRABHAT2008', salt);
+        console.log(`🔌 Attempting connection to: ${candidate.desc}...`);
+        
+        const isRemote = candidate.url.includes('supabase.co') ||
+                         candidate.url.includes('supabase.com') ||
+                         candidate.url.includes('pooler.supabase.com') ||
+                         candidate.url.includes('neon.tech') ||
+                         candidate.url.includes('render.com') ||
+                         !candidate.url.includes('localhost');
 
-        // 1. Create or update abhisheksharma
-        await pgPool.query(`
-          INSERT INTO administrators (username, email, full_name, password_hash, role, is_active)
-          VALUES ('abhisheksharma', 'aiengineer2@gmail.com', 'Abhishek Sharma', $1, 'super_admin', true)
-          ON CONFLICT (username) DO UPDATE SET password_hash = $1, full_name = 'Abhishek Sharma', is_active = true
-        `, [abhiHash]);
+        const sslConfig = (environment.pgSsl || isRemote) ? { rejectUnauthorized: false } : false;
 
-        // 2. Also ensure fallback admin account has PRABHAT2008
-        await pgPool.query(`
-          INSERT INTO administrators (username, email, full_name, password_hash, role, is_active)
-          VALUES ('admin', 'admin@studyhub.edu', 'Abhishek Sharma', $1, 'super_admin', true)
-          ON CONFLICT (username) DO UPDATE SET password_hash = $1, is_active = true
-        `, [abhiHash]);
+        const candidatePool = new Pool({
+          connectionString: candidate.url,
+          ssl: sslConfig,
+          connectionTimeoutMillis: 5000 // 5s connection timeout
+        });
 
-        console.log('✅ Administrator account verified: abhisheksharma / PRABHAT2008');
+        // Test connection
+        await candidatePool.query('SELECT 1');
+        pgPool = candidatePool;
+        console.log(`✅ Connected to PostgreSQL database pool via ${candidate.desc}`);
 
-        // Check if academic years need seeding
-        const yearsCheck = await pgPool.query('SELECT COUNT(*) as count FROM academic_years');
-        if (parseInt(yearsCheck.rows[0].count, 10) === 0) {
-          for (const [yn, t, s, d] of defaultYears) {
-            await pgPool.query(`
-              INSERT INTO academic_years (year_number, title, semesters, description, is_active)
-              VALUES ($1, $2, $3, $4, true)
-              ON CONFLICT (year_number) DO NOTHING
-            `, [yn, t, s, d]);
-          }
-          console.log('✅ Initial academic years seeded.');
+        // Look for schema.sql across possible project paths
+        const possibleSchemaPaths = [
+          path.resolve(__dirname, '../../../database/schema/schema.sql'),
+          path.resolve(__dirname, '../../database/schema/schema.sql'),
+          path.resolve(process.cwd(), 'database/schema/schema.sql'),
+          path.resolve(process.cwd(), '../database/schema/schema.sql'),
+          path.resolve(process.cwd(), 'studyhub/database/schema/schema.sql')
+        ];
+
+        const schemaPath = possibleSchemaPaths.find(p => fs.existsSync(p));
+        if (schemaPath) {
+          const schemaSql = fs.readFileSync(schemaPath, 'utf8');
+          await pgPool.query(schemaSql);
+          console.log('✅ PostgreSQL persistent schema verified and ready.');
         }
 
-        // Check if subjects need seeding
-        const subjectsCheck = await pgPool.query('SELECT COUNT(*) as count FROM subjects');
-        if (parseInt(subjectsCheck.rows[0].count, 10) === 0) {
-          for (const [id, name, code, yr, sem, dept, desc] of defaultSubjects) {
-            await pgPool.query(`
-              INSERT INTO subjects (id, name, code, year, semester, department, description)
-              VALUES ($1, $2, $3, $4, $5, $6, $7)
-              ON CONFLICT (id) DO NOTHING
-            `, [id, name, code, yr, sem, dept, desc]);
-          }
-          console.log('✅ Initial subjects seeded.');
-        }
-      } catch (seedErr) {
-        console.warn('Notice during administrator seed/update:', seedErr.message);
-      }
+        // Ensure primary administrator accounts (abhisheksharma & admin) are active with PRABHAT2008
+        try {
+          const bcrypt = require('bcryptjs');
+          const salt = await bcrypt.genSalt(10);
+          const abhiHash = await bcrypt.hash('PRABHAT2008', salt);
 
-    } catch (err) {
-      console.warn('⚠️ PostgreSQL connection failed, seamlessly running on SQLite:', err.message);
-      if (pgPool) {
-        try { await pgPool.end(); } catch (e) {}
-        pgPool = null;
+          // 1. Create or update abhisheksharma
+          await pgPool.query(`
+            INSERT INTO administrators (username, email, full_name, password_hash, role, is_active)
+            VALUES ('abhisheksharma', 'aiengineer2@gmail.com', 'Abhishek Sharma', $1, 'super_admin', true)
+            ON CONFLICT (username) DO UPDATE SET password_hash = $1, full_name = 'Abhishek Sharma', is_active = true
+          `, [abhiHash]);
+
+          // 2. Also ensure fallback admin account has PRABHAT2008
+          await pgPool.query(`
+            INSERT INTO administrators (username, email, full_name, password_hash, role, is_active)
+            VALUES ('admin', 'admin@studyhub.edu', 'Abhishek Sharma', $1, 'super_admin', true)
+            ON CONFLICT (username) DO UPDATE SET password_hash = $1, is_active = true
+          `, [abhiHash]);
+
+          console.log('✅ Administrator account verified in PostgreSQL: abhisheksharma / PRABHAT2008');
+
+          // Check if academic years need seeding
+          const yearsCheck = await pgPool.query('SELECT COUNT(*) as count FROM academic_years');
+          if (parseInt(yearsCheck.rows[0].count, 10) === 0) {
+            for (const [yn, t, s, d] of defaultYears) {
+              await pgPool.query(`
+                INSERT INTO academic_years (year_number, title, semesters, description, is_active)
+                VALUES ($1, $2, $3, $4, true)
+                ON CONFLICT (year_number) DO NOTHING
+              `, [yn, t, s, d]);
+            }
+            console.log('✅ Initial academic years seeded in PostgreSQL.');
+          }
+
+          // Check if subjects need seeding
+          const subjectsCheck = await pgPool.query('SELECT COUNT(*) as count FROM subjects');
+          if (parseInt(subjectsCheck.rows[0].count, 10) === 0) {
+            for (const [id, name, code, yr, sem, dept, desc] of defaultSubjects) {
+              await pgPool.query(`
+                INSERT INTO subjects (id, name, code, year, semester, department, description)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                ON CONFLICT (id) DO NOTHING
+              `, [id, name, code, yr, sem, dept, desc]);
+            }
+            console.log('✅ Initial subjects seeded in PostgreSQL.');
+          }
+        } catch (seedErr) {
+          console.warn('Notice during administrator seed/update in PostgreSQL:', seedErr.message);
+        }
+
+        // Successfully connected to PostgreSQL, exit candidate loop
+        return;
+      } catch (err) {
+        console.warn(`⚠️ Failed to connect via ${candidate.desc}:`, err.message);
       }
+    }
+
+    console.warn('⚠️ All PostgreSQL connection candidates failed. Seamlessly running on SQLite database.');
+    if (pgPool) {
+      try { await pgPool.end(); } catch (e) {}
+      pgPool = null;
     }
   }
 }

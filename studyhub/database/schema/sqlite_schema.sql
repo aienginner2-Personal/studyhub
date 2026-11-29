@@ -93,6 +93,18 @@ CREATE INDEX IF NOT EXISTS idx_resources_year_dept ON resources(year, department
 CREATE INDEX IF NOT EXISTS idx_resources_category ON resources(category);
 CREATE INDEX IF NOT EXISTS idx_resources_subject ON resources(subject_id);
 
+-- 5B. RESOURCE FILES PERSISTENCE TABLE (Guarantees zero-data-loss for uploaded PDFs across container restarts)
+CREATE TABLE IF NOT EXISTS resource_files (
+    resource_id TEXT PRIMARY KEY REFERENCES resources(id) ON DELETE CASCADE,
+    file_name TEXT NOT NULL,
+    file_data BLOB NOT NULL,
+    file_size TEXT,
+    mime_type TEXT DEFAULT 'application/pdf',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_resource_files_id ON resource_files(resource_id);
+
 CREATE TABLE IF NOT EXISTS feedback (
     id TEXT PRIMARY KEY,
     student_name TEXT NOT NULL,

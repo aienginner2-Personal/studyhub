@@ -102,6 +102,36 @@ async function getResourceById(req, res) {
 }
 
 /**
+ * Helper to ensure the physical PDF file exists on disk,
+ * automatically restoring it from persistent database storage if the container was restarted.
+ */
+async function ensurePhysicalFile(resource) {
+  if (!resource) return null;
+  const physicalPath = storageService.getFilePath(resource.file_name);
+  if (fs.existsSync(physicalPath)) {
+    return physicalPath;
+  }
+
+  // If container restarted and wiped local disk, auto-recover from database!
+  try {
+    const fileRow = await db.get('SELECT file_data FROM resource_files WHERE resource_id = ?', [resource.id]);
+    if (fileRow && fileRow.file_data) {
+      const dir = path.dirname(physicalPath);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      fs.writeFileSync(physicalPath, fileRow.file_data);
+      console.log(`✅ Auto-recovered PDF file from persistent database: ${resource.file_name}`);
+      return physicalPath;
+    }
+  } catch (err) {
+    console.warn('Persistent file recovery notice:', err.message);
+  }
+
+  return null;
+}
+
+/**
  * Download Protected PDF File (COMPULSORY: Must be logged-in Student)
  */
 async function downloadResource(req, res) {
@@ -117,10 +147,10 @@ async function downloadResource(req, res) {
       return res.status(403).json({ success: false, message: 'This resource is temporarily unavailable.' });
     }
 
-    const physicalPath = storageService.getFilePath(resource.file_name);
+    const physicalPath = await ensurePhysicalFile(resource);
     
     // Check if physical file exists on server
-    if (!fs.existsSync(physicalPath)) {
+    if (!physicalPath || !fs.existsSync(physicalPath)) {
       // If it's a seed or sample URL, redirect safely or return dummy buffer
       if (resource.file_path && resource.file_path.startsWith('http')) {
         return res.redirect(resource.file_path);
@@ -165,8 +195,8 @@ async function previewResource(req, res) {
       return res.status(404).json({ success: false, message: 'Resource not found.' });
     }
 
-    const physicalPath = storageService.getFilePath(resource.file_name);
-    if (!fs.existsSync(physicalPath)) {
+    const physicalPath = await ensurePhysicalFile(resource);
+    if (!physicalPath || !fs.existsSync(physicalPath)) {
       if (resource.file_path && resource.file_path.startsWith('http')) {
         return res.redirect(resource.file_path);
       }
