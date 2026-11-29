@@ -57,7 +57,7 @@ async function appendFeedbackToGoogleSheet(feedback) {
       // Update DB record as synced
       await db.run(
         `UPDATE feedback 
-         SET synced_to_sheets = 1, sheets_synced_at = CURRENT_TIMESTAMP, sync_error = NULL 
+         SET synced_to_sheets = TRUE, sheets_synced_at = CURRENT_TIMESTAMP, sync_error = NULL 
          WHERE id = ?`,
         [id]
       );
@@ -95,7 +95,7 @@ async function appendFeedbackToGoogleSheet(feedback) {
       if (response.ok) {
         await db.run(
           `UPDATE feedback 
-           SET synced_to_sheets = 1, sheets_synced_at = CURRENT_TIMESTAMP, sync_error = NULL 
+           SET synced_to_sheets = TRUE, sheets_synced_at = CURRENT_TIMESTAMP, sync_error = NULL 
            WHERE id = ?`,
           [id]
         );
@@ -128,7 +128,7 @@ async function appendFeedbackToGoogleSheet(feedback) {
  * Synchronize any pending unsynced feedback records
  */
 async function syncAllPendingFeedback() {
-  const pending = await db.all('SELECT * FROM feedback WHERE synced_to_sheets = 0 ORDER BY created_at ASC LIMIT 50');
+  const pending = await db.all('SELECT * FROM feedback WHERE synced_to_sheets = FALSE ORDER BY created_at ASC LIMIT 50');
   let syncedCount = 0;
   for (const item of pending) {
     const res = await appendFeedbackToGoogleSheet(item);

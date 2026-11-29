@@ -20,7 +20,7 @@ async function getAllResources(req, res) {
       limit = 50
     } = req.query;
 
-    let query = 'SELECT * FROM resources WHERE is_available = 1';
+    let query = 'SELECT * FROM resources WHERE is_available = TRUE';
     const params = [];
 
     if (year) {
@@ -247,7 +247,7 @@ async function getSubjects(req, res) {
  */
 async function getAcademicYears(req, res) {
   try {
-    const years = await db.all('SELECT * FROM academic_years WHERE is_active = 1 ORDER BY year_number ASC');
+    const years = await db.all('SELECT * FROM academic_years WHERE is_active = TRUE ORDER BY year_number ASC');
     return res.json({ success: true, years });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to fetch academic years.' });
@@ -259,10 +259,10 @@ async function getAcademicYears(req, res) {
  */
 async function getPortalStats(req, res) {
   try {
-    const studentsCount = await db.get('SELECT COUNT(*) as count FROM students WHERE account_status = "active"');
-    const resourcesCount = await db.get('SELECT COUNT(*) as count FROM resources WHERE is_available = 1');
+    const studentsCount = await db.get("SELECT COUNT(*) as count FROM students WHERE account_status = 'active'");
+    const resourcesCount = await db.get('SELECT COUNT(*) as count FROM resources WHERE is_available = TRUE');
     const downloadsSum = await db.get('SELECT SUM(downloads_count) as total FROM resources');
-    const pyqsCount = await db.get('SELECT COUNT(*) as count FROM resources WHERE category = "pyq" AND is_available = 1');
+    const pyqsCount = await db.get("SELECT COUNT(*) as count FROM resources WHERE category = 'pyq' AND is_available = TRUE");
     
     // Total visits estimate from daily stats + baseline
     const statsSum = await db.get('SELECT SUM(unique_visitors) as visitors, SUM(total_views) as views FROM daily_stats');

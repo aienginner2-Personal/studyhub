@@ -1,10 +1,7 @@
 -- ==============================================================================
--- STUDYHUB DATABASE SCHEMA (PostgreSQL / Supabase compatible)
+-- STUDYHUB DATABASE SCHEMA (PostgreSQL / Neon / Supabase compatible)
 -- Educational Platform for B.Tech CSE Core and CSE AI & ML
 -- ==============================================================================
-
--- Enable UUID extension if supported
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 -- 1. ACADEMIC YEARS
 CREATE TABLE IF NOT EXISTS academic_years (

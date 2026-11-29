@@ -21,7 +21,7 @@ async function submitFeedback(req, res) {
     // 1. Save to Database first to ensure no data is ever lost
     await db.run(
       `INSERT INTO feedback (id, student_name, registration_number, email, category, rating, message, synced_to_sheets)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, FALSE)`,
       [
         feedbackId,
         student_name.trim(),
@@ -52,7 +52,7 @@ async function submitFeedback(req, res) {
     console.error('Feedback submission error:', error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to record feedback. Please try again.'
+      message: 'Failed to record feedback: ' + (error.message || 'Please try again.')
     });
   }
 }
