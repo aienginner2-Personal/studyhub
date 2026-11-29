@@ -2,7 +2,7 @@
  * StudyHub Admin API Service Layer
  */
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://studyhub-srqh.onrender.com/api').replace(/\/+$/, '');
 
 function getAdminHeaders(isFormData = false) {
   const token = localStorage.getItem('studyhub_admin_token');

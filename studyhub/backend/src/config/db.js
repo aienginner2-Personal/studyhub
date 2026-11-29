@@ -5,16 +5,147 @@ const environment = require('./environment');
 let db = null;
 let pgPool = null;
 
+// Initial academic years definition
+const defaultYears = [
+  [1, '1st Year', 'Semester 1 & 2', 'Foundations of engineering, mathematics, problem solving, and basic science.'],
+  [2, '2nd Year', 'Semester 3 & 4', 'Core data structures, algorithms, discrete mathematics, and OOP.'],
+  [3, '3rd Year', 'Semester 5 & 6', 'Operating systems, computer networks, machine learning, and DBMS.'],
+  [4, '4th Year', 'Semester 7 & 8', 'Advanced electives, AI/ML deep learning, cloud architectures, and capstone.']
+];
+
+// Initial standard engineering curriculum subjects
+const defaultSubjects = [
+  // Year 1
+  ['math-1', 'Engineering Mathematics I', 'BAS103', 1, 1, 'both', 'Calculus, linear algebra, and vector spaces'],
+  ['phy-1', 'Engineering Physics', 'BAS101', 1, 1, 'both', 'Quantum mechanics, electromagnetism, and optics'],
+  ['pps-1', 'Programming for Problem Solving', 'BCS101', 1, 1, 'both', 'C programming, control flow, functions, arrays, pointers'],
+  ['bee-1', 'Basic Electrical Engineering', 'BEE101', 1, 1, 'both', 'DC/AC circuits, transformers, and electrical machines'],
+  ['math-2', 'Engineering Mathematics II', 'BAS203', 1, 2, 'both', 'Differential equations, complex variables, and Fourier series'],
+  ['chem-2', 'Engineering Chemistry', 'BAS202', 1, 2, 'both', 'Atomic structure, polymers, spectroscopy, and electrochemistry'],
+  // Year 2
+  ['ds-3', 'Data Structures & Algorithms', 'BCS301', 2, 3, 'both', 'Arrays, linked lists, stacks, queues, trees, and graphs'],
+  ['coa-3', 'Computer Organization & Architecture', 'BCS302', 2, 3, 'both', 'Instruction cycle, ALU, memory hierarchy, pipelining'],
+  ['dm-3', 'Discrete Mathematics', 'BCS303', 2, 3, 'both', 'Set theory, graph theory, propositional logic, and combinatorics'],
+  ['os-4', 'Operating Systems', 'BCS401', 2, 4, 'both', 'Process management, concurrency, virtual memory, file systems'],
+  ['tafl-4', 'Theory of Automata & Formal Languages', 'BCS402', 2, 4, 'both', 'DFA, NFA, context-free grammars, Turing machines'],
+  ['oops-4', 'Object-Oriented Programming (Java)', 'BCS403', 2, 4, 'both', 'Inheritance, polymorphism, interfaces, multithreading, and collections'],
+  // Year 3
+  ['dbms-5', 'Database Management Systems', 'BCS501', 3, 5, 'both', 'Relational model, SQL, normalization, transactions, concurrency control'],
+  ['daa-5', 'Design & Analysis of Algorithms', 'BCS502', 3, 5, 'both', 'Divide and conquer, greedy, dynamic programming, NP-completeness'],
+  ['cn-6', 'Computer Networks', 'BCS601', 3, 6, 'both', 'OSI/TCP-IP models, routing protocols, TCP/UDP, socket programming'],
+  ['ml-6', 'Machine Learning', 'BAI601', 3, 6, 'aiml', 'Supervised/unsupervised learning, SVM, trees, neural network basics'],
+  ['se-6', 'Software Engineering', 'BCS602', 3, 6, 'cse', 'SDLC models, Agile/Scrum, requirement engineering, testing'],
+  // Year 4
+  ['dl-7', 'Deep Learning & Neural Networks', 'BAI701', 4, 7, 'aiml', 'CNNs, RNNs, Transformers, GANs, and PyTorch frameworks'],
+  ['cc-7', 'Cloud Computing', 'BCS701', 4, 7, 'cse', 'Virtualization, AWS/GCP, containers, microservices architectures'],
+  ['cns-8', 'Cryptography & Network Security', 'BCS801', 4, 8, 'both', 'Symmetric/asymmetric encryption, hashing, SSL/TLS, blockchain']
+];
+
+/**
+ * Initialize SQLite database as guaranteed baseline
+ */
+function initSqliteBaseline() {
+  return new Promise((resolve, reject) => {
+    let sqlite3;
+    try {
+      sqlite3 = require('sqlite3').verbose();
+    } catch (err) {
+      console.error('❌ Failed to load SQLite native driver:', err.message);
+      return reject(err);
+    }
+
+    const dbDir = path.dirname(environment.sqlitePath);
+    if (!fs.existsSync(dbDir)) {
+      fs.mkdirSync(dbDir, { recursive: true });
+    }
+
+    db = new sqlite3.Database(environment.sqlitePath, (err) => {
+      if (err) {
+        console.error('❌ Failed to open SQLite database:', err.message);
+        return reject(err);
+      }
+      console.log(`✅ SQLite baseline active at: ${environment.sqlitePath}`);
+
+      db.run('PRAGMA foreign_keys = ON;', (pragmaErr) => {
+        const possibleSqlitePaths = [
+          path.resolve(__dirname, '../../../database/schema/sqlite_schema.sql'),
+          path.resolve(__dirname, '../../database/schema/sqlite_schema.sql'),
+          path.resolve(process.cwd(), 'database/schema/sqlite_schema.sql'),
+          path.resolve(process.cwd(), '../database/schema/sqlite_schema.sql'),
+          path.resolve(process.cwd(), 'studyhub/database/schema/sqlite_schema.sql')
+        ];
+        const schemaFile = possibleSqlitePaths.find(p => fs.existsSync(p));
+        if (schemaFile) {
+          const sql = fs.readFileSync(schemaFile, 'utf8');
+          db.exec(sql, async (execErr) => {
+            if (execErr) console.warn('⚠️ SQLite schema notice:', execErr.message);
+            else console.log('✅ SQLite schema verified and ready.');
+
+            try {
+              const bcrypt = require('bcryptjs');
+              const abhiHash = bcrypt.hashSync('PRABHAT2008', 10);
+
+              // 1. Seed or update abhisheksharma
+              db.run(`
+                INSERT OR REPLACE INTO administrators (id, username, email, full_name, password_hash, role, is_active)
+                VALUES (1, 'abhisheksharma', 'aiengineer2@gmail.com', 'Abhishek Sharma', ?, 'super_admin', 1)
+              `, [abhiHash]);
+
+              // 2. Seed or update fallback admin account
+              db.run(`
+                INSERT OR REPLACE INTO administrators (id, username, email, full_name, password_hash, role, is_active)
+                VALUES (2, 'admin', 'admin@studyhub.edu', 'Abhishek Sharma', ?, 'super_admin', 1)
+              `, [abhiHash]);
+
+              // 3. Seed academic years if missing
+              db.get('SELECT COUNT(*) as count FROM academic_years', (cErr, cRow) => {
+                if (!cErr && (!cRow || cRow.count === 0)) {
+                  for (const [yn, t, s, d] of defaultYears) {
+                    db.run(`
+                      INSERT OR IGNORE INTO academic_years (year_number, title, semesters, description, is_active)
+                      VALUES (?, ?, ?, ?, 1)
+                    `, [yn, t, s, d]);
+                  }
+                }
+              });
+
+              // 4. Seed subjects if missing
+              db.get('SELECT COUNT(*) as count FROM subjects', (sErr, sRow) => {
+                if (!sErr && (!sRow || sRow.count === 0)) {
+                  for (const [id, name, code, yr, sem, dept, desc] of defaultSubjects) {
+                    db.run(`
+                      INSERT OR IGNORE INTO subjects (id, name, code, year, semester, department, description)
+                      VALUES (?, ?, ?, ?, ?, ?, ?)
+                    `, [id, name, code, yr, sem, dept, desc]);
+                  }
+                }
+              });
+
+              resolve();
+            } catch (e) {
+              resolve();
+            }
+          });
+        } else {
+          resolve();
+        }
+      });
+    });
+  });
+}
+
 /**
  * Initialize database connection and ensure tables exist
  */
 async function initDatabase() {
-  // 1. PostgreSQL (Recommended for Cloud & Production: Supabase, Neon, Render)
+  // 1. Always initialize SQLite first so a working database is guaranteed
+  await initSqliteBaseline();
+
+  // 2. Attempt PostgreSQL (Supabase, Neon, Render) if configured
   if (environment.dbType === 'postgres' && environment.databaseUrl) {
     try {
       const { Pool } = require('pg');
-      
-      // Auto-enable SSL for remote cloud databases (Supabase, Neon, AWS, Render)
+
       const isRemote = environment.databaseUrl.includes('supabase.co') ||
                        environment.databaseUrl.includes('supabase.com') ||
                        environment.databaseUrl.includes('pooler.supabase.com') ||
@@ -24,13 +155,15 @@ async function initDatabase() {
 
       const sslConfig = (environment.pgSsl || isRemote) ? { rejectUnauthorized: false } : false;
 
-      pgPool = new Pool({
+      const candidatePool = new Pool({
         connectionString: environment.databaseUrl,
-        ssl: sslConfig
+        ssl: sslConfig,
+        connectionTimeoutMillis: 5000 // 5s timeout to prevent blocking on unreachable IPv6
       });
 
-      // Test connection
-      await pgPool.query('SELECT 1');
+      // Test connection with timeout
+      await candidatePool.query('SELECT 1');
+      pgPool = candidatePool;
       console.log('✅ Connected to PostgreSQL database pool.');
 
       // Look for schema.sql across possible project paths
@@ -74,14 +207,7 @@ async function initDatabase() {
         // Check if academic years need seeding
         const yearsCheck = await pgPool.query('SELECT COUNT(*) as count FROM academic_years');
         if (parseInt(yearsCheck.rows[0].count, 10) === 0) {
-          const years = [
-            [1, '1st Year', 'Semester 1 & 2', 'Foundations of engineering, mathematics, problem solving, and basic science.'],
-            [2, '2nd Year', 'Semester 3 & 4', 'Core data structures, algorithms, discrete mathematics, and OOP.'],
-            [3, '3rd Year', 'Semester 5 & 6', 'Operating systems, computer networks, machine learning, and DBMS.'],
-            [4, '4th Year', 'Semester 7 & 8', 'Advanced electives, AI/ML deep learning, cloud architectures, and capstone.']
-          ];
-
-          for (const [yn, t, s, d] of years) {
+          for (const [yn, t, s, d] of defaultYears) {
             await pgPool.query(`
               INSERT INTO academic_years (year_number, title, semesters, description, is_active)
               VALUES ($1, $2, $3, $4, true)
@@ -90,80 +216,74 @@ async function initDatabase() {
           }
           console.log('✅ Initial academic years seeded.');
         }
+
+        // Check if subjects need seeding
+        const subjectsCheck = await pgPool.query('SELECT COUNT(*) as count FROM subjects');
+        if (parseInt(subjectsCheck.rows[0].count, 10) === 0) {
+          for (const [id, name, code, yr, sem, dept, desc] of defaultSubjects) {
+            await pgPool.query(`
+              INSERT INTO subjects (id, name, code, year, semester, department, description)
+              VALUES ($1, $2, $3, $4, $5, $6, $7)
+              ON CONFLICT (id) DO NOTHING
+            `, [id, name, code, yr, sem, dept, desc]);
+          }
+          console.log('✅ Initial subjects seeded.');
+        }
       } catch (seedErr) {
         console.warn('Notice during administrator seed/update:', seedErr.message);
       }
 
-      return;
     } catch (err) {
-      console.warn('⚠️ PostgreSQL connection failed, falling back to SQLite:', err.message);
+      console.warn('⚠️ PostgreSQL connection failed, seamlessly running on SQLite:', err.message);
+      if (pgPool) {
+        try { await pgPool.end(); } catch (e) {}
+        pgPool = null;
+      }
+    }
+  }
+}
+
+/**
+ * Check if an error is a PostgreSQL network/connection failure
+ */
+function isConnectionError(err) {
+  if (!err) return false;
+  const msg = (err.message || '').toLowerCase();
+  const code = err.code || '';
+  return code === 'ENETUNREACH' ||
+         code === 'ECONNREFUSED' ||
+         code === 'ETIMEDOUT' ||
+         code === 'ENOTFOUND' ||
+         code === 'EHOSTUNREACH' ||
+         msg.includes('enetunreach') ||
+         msg.includes('connection terminated') ||
+         msg.includes('timeout') ||
+         msg.includes('econnrefused');
+}
+
+/**
+ * Execute a single-row SELECT query
+ */
+async function get(sql, params = []) {
+  if (pgPool) {
+    try {
+      let index = 1;
+      const pgSql = sql.replace(/\?/g, () => `$${index++}`);
+      const res = await pgPool.query(pgSql, params);
+      return res.rows[0] || null;
+    } catch (err) {
+      if (isConnectionError(err)) {
+        console.warn('⚠️ PostgreSQL query failed with connection error, falling back to SQLite:', err.message);
+        if (pgPool) {
+          try { await pgPool.end(); } catch (e) {}
+          pgPool = null;
+        }
+      } else {
+        throw err;
+      }
     }
   }
 
-  // 2. SQLite (Zero-config local database fallback)
-  let sqlite3;
-  try {
-    sqlite3 = require('sqlite3').verbose();
-  } catch (err) {
-    console.error('❌ Failed to load SQLite native driver:', err.message);
-    throw err;
-  }
-
-  const dbDir = path.dirname(environment.sqlitePath);
-  if (!fs.existsSync(dbDir)) {
-    fs.mkdirSync(dbDir, { recursive: true });
-  }
-
-  return new Promise((resolve, reject) => {
-    db = new sqlite3.Database(environment.sqlitePath, (err) => {
-      if (err) {
-        console.error('❌ Failed to open SQLite database:', err.message);
-        return reject(err);
-      }
-      console.log(`✅ Connected to SQLite database at: ${environment.sqlitePath}`);
-
-      db.run('PRAGMA foreign_keys = ON;', (pragmaErr) => {
-        const possibleSqlitePaths = [
-          path.resolve(__dirname, '../../../database/schema/sqlite_schema.sql'),
-          path.resolve(__dirname, '../../database/schema/sqlite_schema.sql'),
-          path.resolve(process.cwd(), 'database/schema/sqlite_schema.sql'),
-          path.resolve(process.cwd(), '../database/schema/sqlite_schema.sql'),
-          path.resolve(process.cwd(), 'studyhub/database/schema/sqlite_schema.sql')
-        ];
-        const schemaFile = possibleSqlitePaths.find(p => fs.existsSync(p));
-        if (schemaFile) {
-          const sql = fs.readFileSync(schemaFile, 'utf8');
-          db.exec(sql, (execErr) => {
-            if (execErr) console.warn('⚠️ SQLite schema notice:', execErr.message);
-            else console.log('✅ SQLite schema verified and ready.');
-
-            try {
-              const bcrypt = require('bcryptjs');
-              const abhiHash = bcrypt.hashSync('PRABHAT2008', 10);
-              db.run(`
-                INSERT OR REPLACE INTO administrators (id, username, email, full_name, password_hash, role, is_active)
-                VALUES (1, 'abhisheksharma', 'aiengineer2@gmail.com', 'Abhishek Sharma', ?, 'super_admin', 1)
-              `, [abhiHash], () => {
-                resolve();
-              });
-            } catch (e) {
-              resolve();
-            }
-          });
-        } else {
-          resolve();
-        }
-      });
-    });
-  });
-}
-
-function get(sql, params = []) {
-  if (pgPool) {
-    let index = 1;
-    const pgSql = sql.replace(/\?/g, () => `$${index++}`);
-    return pgPool.query(pgSql, params).then(res => res.rows[0] || null);
-  }
   return new Promise((resolve, reject) => {
     if (!db) return reject(new Error('Database not initialized'));
     db.get(sql, params, (err, row) => {
@@ -173,12 +293,29 @@ function get(sql, params = []) {
   });
 }
 
-function all(sql, params = []) {
+/**
+ * Execute a multi-row SELECT query
+ */
+async function all(sql, params = []) {
   if (pgPool) {
-    let index = 1;
-    const pgSql = sql.replace(/\?/g, () => `$${index++}`);
-    return pgPool.query(pgSql, params).then(res => res.rows || []);
+    try {
+      let index = 1;
+      const pgSql = sql.replace(/\?/g, () => `$${index++}`);
+      const res = await pgPool.query(pgSql, params);
+      return res.rows || [];
+    } catch (err) {
+      if (isConnectionError(err)) {
+        console.warn('⚠️ PostgreSQL query failed with connection error, falling back to SQLite:', err.message);
+        if (pgPool) {
+          try { await pgPool.end(); } catch (e) {}
+          pgPool = null;
+        }
+      } else {
+        throw err;
+      }
+    }
   }
+
   return new Promise((resolve, reject) => {
     if (!db) return reject(new Error('Database not initialized'));
     db.all(sql, params, (err, rows) => {
@@ -188,19 +325,35 @@ function all(sql, params = []) {
   });
 }
 
-function run(sql, params = []) {
+/**
+ * Execute an INSERT, UPDATE, or DELETE query
+ */
+async function run(sql, params = []) {
   if (pgPool) {
-    let index = 1;
-    let pgSql = sql.replace(/\?/g, () => `$${index++}`);
-    // If INSERT without RETURNING, append RETURNING id
-    if (/^\s*INSERT\s+INTO/i.test(pgSql) && !/RETURNING/i.test(pgSql)) {
-      pgSql += ' RETURNING id';
+    try {
+      let index = 1;
+      let pgSql = sql.replace(/\?/g, () => `$${index++}`);
+      if (/^\s*INSERT\s+INTO/i.test(pgSql) && !/RETURNING/i.test(pgSql)) {
+        pgSql += ' RETURNING id';
+      }
+      const res = await pgPool.query(pgSql, params);
+      return {
+        changes: res.rowCount,
+        lastID: res.rows[0] ? res.rows[0].id : null
+      };
+    } catch (err) {
+      if (isConnectionError(err)) {
+        console.warn('⚠️ PostgreSQL query failed with connection error, falling back to SQLite:', err.message);
+        if (pgPool) {
+          try { await pgPool.end(); } catch (e) {}
+          pgPool = null;
+        }
+      } else {
+        throw err;
+      }
     }
-    return pgPool.query(pgSql, params).then(res => ({
-      changes: res.rowCount,
-      lastID: res.rows[0] ? res.rows[0].id : null
-    }));
   }
+
   return new Promise((resolve, reject) => {
     if (!db) return reject(new Error('Database not initialized'));
     db.run(sql, params, function (err) {

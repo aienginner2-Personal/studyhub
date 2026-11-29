@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { adminApi } from '../services/adminApi';
-import { ShieldCheck, Lock, AlertCircle, ArrowRight, ExternalLink } from 'lucide-react';
+import { ShieldCheck, Lock, AlertCircle, ArrowRight, ExternalLink, Eye, EyeOff } from 'lucide-react';
 
 export default function AdminLoginPage() {
   const { login } = useAdminAuth();
-  const [username, setUsername] = useState('abhisheksharma');
-  const [password, setPassword] = useState('PRABHAT2008');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -68,6 +69,7 @@ export default function AdminLoginPage() {
             <input
               type="text"
               required
+              placeholder="Enter admin username or email"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[#CBD5CE] bg-alabaster/40 focus:outline-none focus:ring-2 focus:ring-sage/40 focus:border-sage"
@@ -78,13 +80,24 @@ export default function AdminLoginPage() {
             <label className="block text-xs font-bold text-forest uppercase tracking-wider mb-1">
               Secret Password
             </label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[#CBD5CE] bg-alabaster/40 focus:outline-none focus:ring-2 focus:ring-sage/40 focus:border-sage"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                placeholder="••••••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 pr-10 text-sm rounded-xl border border-[#CBD5CE] bg-alabaster/40 focus:outline-none focus:ring-2 focus:ring-sage/40 focus:border-sage"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-forest/50 hover:text-forest transition-colors"
+                tabIndex={-1}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
           <button
@@ -96,13 +109,6 @@ export default function AdminLoginPage() {
             <ArrowRight className="w-4 h-4 text-sage" />
           </button>
         </form>
-
-        {/* Default credentials note */}
-        <div className="p-3.5 bg-palesage rounded-xl text-xs text-forest/70 space-y-1">
-          <div className="font-bold text-forest">Administrator Credentials:</div>
-          <div>Username: <code className="bg-white px-1.5 py-0.5 rounded border border-[#CBD5CE] font-mono">abhisheksharma</code></div>
-          <div>Password: <code className="bg-white px-1.5 py-0.5 rounded border border-[#CBD5CE] font-mono">PRABHAT2008</code></div>
-        </div>
 
         <div className="pt-2 text-center">
           <a
