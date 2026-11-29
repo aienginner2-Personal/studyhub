@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Target, Users, Mail, Shield, Sparkles, CheckCircle2 } from 'lucide-react';
+import { BookOpen, Target, Users, Mail, Shield, Sparkles, CheckCircle2, MessageCircle, ExternalLink, GraduationCap, Award } from 'lucide-react';
 
 export default function AboutPage() {
   return (
@@ -16,8 +16,63 @@ export default function AboutPage() {
             Academic Excellence for B.Tech Engineers
           </h1>
           <p className="text-base text-forest/75 leading-relaxed">
-            StudyHub was architected to eliminate academic friction, fragmented WhatsApp groups, and lost Google Drive links by providing a single, verified repository.
+            StudyHub was architected to eliminate academic friction, fragmented study groups, and lost Drive links by providing a single, verified curriculum repository for <strong>BSACET, Mathura</strong> students.
           </p>
+        </div>
+      </div>
+
+      {/* Student Leadership & Creator Card */}
+      <div className="p-6 sm:p-8 rounded-3xl bg-white border border-[#CBD5CE]/60 shadow-xs space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#CBD5CE]/40">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-forest text-alabaster flex items-center justify-center font-bold text-xl shadow-sm border border-sage/30">
+              AS
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl sm:text-2xl font-bold text-forest">Abhishek Sharma</h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-sage/15 text-sage font-bold text-xs tracking-wide">
+                  Technical Head
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm font-semibold text-forest/70 mt-0.5">
+                B.Tech CSE (AI &amp; ML) • BSA College of Engineering &amp; Technology (BSACET), Mathura
+              </p>
+            </div>
+          </div>
+
+          <a
+            href="https://chat.whatsapp.com/F9T0nPO4T1pKmJAjcXxi3R"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#25D366] hover:bg-[#20ba59] text-white font-semibold text-xs shadow-sm hover:shadow transition-all shrink-0"
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span>Join BSACET WhatsApp Group</span>
+            <ExternalLink className="w-3.5 h-3.5 opacity-90" />
+          </a>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-forest/75 leading-relaxed">
+          <div className="p-5 rounded-2xl bg-palesage/60 border border-[#CBD5CE]/50 space-y-2">
+            <div className="font-bold text-forest text-sm flex items-center gap-2">
+              <GraduationCap className="w-4 h-4 text-sage" />
+              Student-Led Academic Initiative
+            </div>
+            <p>
+              Developed by <strong>Abhishek Sharma</strong> to empower fellow engineering students at <strong>BSACET, Mathura</strong> with instant, organized access to handwritten lecture notes, lab manuals, and solved semester examination papers.
+            </p>
+          </div>
+
+          <div className="p-5 rounded-2xl bg-palesage/60 border border-[#CBD5CE]/50 space-y-2">
+            <div className="font-bold text-forest text-sm flex items-center gap-2">
+              <Users className="w-4 h-4 text-sage" />
+              Official WhatsApp Community
+            </div>
+            <p>
+              Join our vibrant student group to receive timely notifications about new notes, ask curriculum doubts, and prepare collaboratively for Mid-Sem and University End-Sem exams.
+            </p>
+          </div>
         </div>
       </div>
 
@@ -29,7 +84,7 @@ export default function AboutPage() {
           </div>
           <h2 className="text-xl font-bold text-forest">Our Core Mission</h2>
           <p className="text-sm text-forest/70 leading-relaxed">
-            To provide every B.Tech Computer Science and Artificial Intelligence student with instant, organized, and verified access to curriculum study materials, laboratory manuals, assignment guidelines, and university exam papers.
+            To provide every B.Tech Computer Science and Artificial Intelligence student at BSACET with instant, organized, and verified access to curriculum study materials, laboratory manuals, assignment guidelines, and university exam papers.
           </p>
         </div>
 
@@ -49,7 +104,7 @@ export default function AboutPage() {
         <div className="max-w-2xl space-y-2">
           <h2 className="text-2xl font-bold text-forest">Designed Specifically For</h2>
           <p className="text-xs text-forest/70">
-            Tailored specifically around the four-year engineering curriculum.
+            Tailored specifically around the four-year engineering curriculum at BSACET.
           </p>
         </div>
 
@@ -105,12 +160,24 @@ export default function AboutPage() {
           <h2 className="text-xl font-bold">Contact &amp; Administration</h2>
         </div>
         <p className="text-xs text-alabaster/70 max-w-xl leading-relaxed">
-          For curriculum updates, faculty verification, or departmental permissions, reach out to the StudyHub administrative council.
+          For curriculum updates, faculty verification, or departmental feedback, reach out to the technical team or join our student WhatsApp group.
         </p>
-        <div className="pt-2 text-xs font-mono text-alabaster/80 space-y-1">
-          <div>Email: <a href="mailto:admin@studyhub.edu" className="text-sage-light underline">admin@studyhub.edu</a></div>
-          <div>Department: Computer Science &amp; Engineering</div>
-          <div>Campus Portal: StudyHub Academic Portal v2.0</div>
+        <div className="pt-2 text-xs font-mono text-alabaster/80 space-y-2">
+          <div>Technical Head: <span className="text-sage-light font-bold">Abhishek Sharma (CSE- AI/ML)</span></div>
+          <div>College: <span className="text-alabaster font-bold">BSA College of Engineering &amp; Technology (BSACET), Mathura</span></div>
+          <div>Email: <a href="mailto:aiengineer2@gmail.com" className="text-sage-light underline">aiengineer2@gmail.com</a></div>
+          <div>
+            WhatsApp Group:{' '}
+            <a 
+              href="https://chat.whatsapp.com/F9T0nPO4T1pKmJAjcXxi3R" 
+              target="_blank" 
+              rel="noopener noreferrer" 
+              className="text-[#25D366] hover:underline inline-flex items-center gap-1 font-semibold"
+            >
+              Join BSACET StudyHub Community <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+          <div>Campus Portal: StudyHub Academic Portal v2.0 • BSACET</div>
         </div>
       </div>
 

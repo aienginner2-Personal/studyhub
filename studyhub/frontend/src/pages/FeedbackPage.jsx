@@ -3,7 +3,7 @@ import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { 
   MessageSquare, Star, Send, CheckCircle2, AlertCircle, 
-  Table, Sparkles, ShieldCheck
+  Table, Sparkles, ShieldCheck, MessageCircle, ExternalLink 
 } from 'lucide-react';
 
 export default function FeedbackPage() {
@@ -79,8 +79,8 @@ export default function FeedbackPage() {
     <div className="space-y-8 animate-fadeIn pb-16">
       
       {/* Header Banner */}
-      <div className="bg-palesage/60 rounded-3xl p-6 sm:p-10 border border-[#CBD5CE]/50">
-        <div className="max-w-3xl space-y-3">
+      <div className="bg-palesage/60 rounded-3xl p-6 sm:p-10 border border-[#CBD5CE]/50 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="max-w-2xl space-y-3">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage/15 text-xs font-semibold text-sage-dark">
             <MessageSquare className="w-3.5 h-3.5" />
             Continuous Quality Improvement
@@ -89,9 +89,20 @@ export default function FeedbackPage() {
             Student Feedback &amp; Note Requests
           </h1>
           <p className="text-sm sm:text-base text-forest/75 leading-relaxed">
-            Help us improve StudyHub. Request specific subject notes, report typographical or formatting errors in PDFs, or suggest website improvements.
+            Help us improve StudyHub. Request specific subject notes, report formatting errors, or connect directly with our technical team at <strong>BSACET, Mathura</strong>.
           </p>
         </div>
+
+        <a
+          href="https://chat.whatsapp.com/F9T0nPO4T1pKmJAjcXxi3R"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#25D366] hover:bg-[#20ba59] text-white font-semibold text-xs shadow-sm hover:shadow transition-all shrink-0"
+        >
+          <MessageCircle className="w-4 h-4" />
+          <span>Join WhatsApp Group</span>
+          <ExternalLink className="w-3.5 h-3.5 opacity-90" />
+        </a>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -247,8 +258,36 @@ export default function FeedbackPage() {
           </div>
         </div>
 
-        {/* Right Col: Google Sheets & Security Info */}
+        {/* Right Col: WhatsApp, Google Sheets & Security Info */}
         <div className="space-y-6">
+
+          {/* Official WhatsApp Group Card */}
+          <div className="p-6 rounded-3xl bg-[#25D366]/10 border border-[#25D366]/30 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#25D366] text-white flex items-center justify-center shadow-xs shrink-0">
+                <MessageCircle className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="font-bold text-forest text-base leading-tight">BSACET WhatsApp Group</h3>
+                <p className="text-[11px] text-forest/70 font-semibold mt-0.5">Instant Doubt &amp; Note Requests</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-forest/75 leading-relaxed">
+              Need immediate study materials or want to discuss university exam questions? Connect directly with <strong>Abhishek Sharma (CSE- AI/ML, Technical Head)</strong> and fellow engineering students at <strong>BSACET, Mathura</strong>.
+            </p>
+
+            <a
+              href="https://chat.whatsapp.com/F9T0nPO4T1pKmJAjcXxi3R"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-3 px-4 rounded-xl bg-[#25D366] hover:bg-[#20ba59] text-white font-semibold text-xs shadow-xs hover:shadow transition-all flex items-center justify-center gap-2"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Join BSACET WhatsApp Community</span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-90" />
+            </a>
+          </div>
           
           <div className="p-6 rounded-3xl bg-palesage border border-[#CBD5CE]/60 space-y-4">
             <div className="w-10 h-10 rounded-xl bg-sage text-alabaster flex items-center justify-center">

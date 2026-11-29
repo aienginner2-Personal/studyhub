@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Heart, Mail, ExternalLink, Shield } from 'lucide-react';
+import { BookOpen, Heart, Mail, ExternalLink, Shield, MessageCircle } from 'lucide-react';
 
 export default function Footer() {
   return (
@@ -18,10 +18,10 @@ export default function Footer() {
               </span>
             </div>
             <p className="text-sm text-forest/70 leading-relaxed">
-              The premier academic repository and study portal designed specifically for B.Tech Computer Science Core and AI & ML students.
+              The premier academic repository and study portal designed specifically for B.Tech Computer Science Core and AI &amp; ML students at <strong>BSACET, Mathura</strong>.
             </p>
             <div className="text-xs text-forest/60 font-mono">
-              Engineering Excellence • Batch 2021-2027
+              BSACET, Mathura • Technical Lead: Abhishek Sharma
             </div>
           </div>
 
@@ -54,6 +54,17 @@ export default function Footer() {
               <li>
                 <a href="/?page=about" target="_blank" rel="noopener noreferrer" className="hover:text-sage transition-colors inline-flex items-center gap-1">
                   About Platform <ExternalLink className="w-3 h-3 opacity-50" />
+                </a>
+              </li>
+              <li>
+                <a 
+                  href="https://chat.whatsapp.com/F9T0nPO4T1pKmJAjcXxi3R" 
+                  target="_blank" 
+                  rel="noopener noreferrer" 
+                  className="text-[#25D366] font-semibold hover:underline inline-flex items-center gap-1.5"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  WhatsApp Group <ExternalLink className="w-3 h-3 opacity-70" />
                 </a>
               </li>
             </ul>
@@ -105,10 +116,10 @@ export default function Footer() {
         {/* Bottom Banner */}
         <div className="pt-8 border-t border-[#CBD5CE]/40 flex flex-col sm:flex-row items-center justify-between text-xs text-forest/60 gap-4">
           <div>
-            &copy; {new Date().getFullYear()} StudyHub. Built for B.Tech Engineers. All rights reserved.
+            &copy; {new Date().getFullYear()} StudyHub • Maintained by <strong className="text-forest">Abhishek Sharma (CSE- AI/ML, Technical Head)</strong> • BSACET, Mathura.
           </div>
-          <div className="flex items-center gap-1">
-            Protected with bcrypt hashing & server-side validation.
+          <div className="flex items-center gap-1 font-mono text-[11px]">
+            Protected with bcrypt hashing &amp; server-side validation.
           </div>
         </div>
       </div>
