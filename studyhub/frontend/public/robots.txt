@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://bsacet-studyhub.vercel.app/sitemap.xml
