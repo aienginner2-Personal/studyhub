@@ -4,7 +4,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
 const environment = require('./config/environment');
-const { initDatabase } = require('./config/db');
+const { initDatabase, getDatabaseStatus } = require('./config/db');
 const { trackPageView } = require('./middleware/analytics');
 
 // Import Routes
@@ -82,13 +82,17 @@ app.use('/api/auth/admin/login', authLimiter);
 // Non-invasive Usage Tracking Middleware
 app.use(trackPageView);
 
-// API Health Check
+// API Health Check (reports REAL active database connection state)
 app.get('/api/health', (req, res) => {
+  const dbStatus = getDatabaseStatus();
   res.json({
     status: 'healthy',
     platform: 'StudyHub B.Tech Platform',
     timestamp: new Date().toISOString(),
-    database: environment.dbType
+    database: dbStatus.activeDatabase,
+    persistent: dbStatus.persistent,
+    postgresConfigured: dbStatus.postgresConfigured,
+    lastPgError: dbStatus.lastPgError
   });
 });
 

@@ -141,10 +141,47 @@ async function deleteStudent(req, res) {
 }
 
 /**
+ * Ensure persistent cloud database is active in production/Render before storing files.
+ * Prevents uploading PDFs into temporary local disk / SQLite that gets wiped on restart.
+ */
+function getPersistentDbError() {
+  if (typeof db.getDatabaseStatus !== 'function') return null;
+  const status = db.getDatabaseStatus();
+  const isCloudHost = Boolean(process.env.RENDER || status.postgresConfigured);
+  if (isCloudHost && !status.persistent) {
+    return `Neon PostgreSQL is NOT active (currently running on temporary SQLite). Reason: ${status.lastPgError || 'DATABASE_URL missing or unreachable'}. Upload blocked to prevent data loss.`;
+  }
+  return null;
+}
+
+/**
+ * Atomically store uploaded PDF binary inside resource_files table.
+ */
+async function persistPdfBinaryToDatabase(resourceId, file, fileSizeFormatted) {
+  if (!file || !file.path || !fs.existsSync(file.path)) {
+    throw new Error('Uploaded PDF file missing on server disk before database save.');
+  }
+  const fileBuffer = fs.readFileSync(file.path);
+  await db.run('DELETE FROM resource_files WHERE resource_id = ?', [resourceId]);
+  await db.run(
+    `INSERT INTO resource_files (resource_id, file_name, file_data, file_size, mime_type)
+     VALUES (?, ?, ?, ?, ?)`,
+    [resourceId, file.filename, fileBuffer, fileSizeFormatted, file.mimetype || 'application/pdf']
+  );
+  console.log(`✅ PDF binary permanently stored in database for: ${resourceId} (${fileSizeFormatted})`);
+}
+
+/**
  * Create / Upload New Resource (Notes, Practical, Assignment, PYQ, etc.)
  */
 async function createResource(req, res) {
   try {
+    const persistenceError = getPersistentDbError();
+    if (persistenceError) {
+      if (req.file?.filename) storageService.deleteFile(req.file.filename);
+      return res.status(503).json({ success: false, message: persistenceError });
+    }
+
     const {
       title,
       description = '',
@@ -211,20 +248,13 @@ async function createResource(req, res) {
       ]
     );
 
-    // Persist file into database to guarantee zero data loss across container restarts/redeploys
+    // Persist file into database atomically; rollback metadata if binary storage fails
     try {
-      if (req.file && req.file.path && fs.existsSync(req.file.path)) {
-        const fileBuffer = fs.readFileSync(req.file.path);
-        await db.run('DELETE FROM resource_files WHERE resource_id = ?', [resourceId]);
-        await db.run(
-          `INSERT INTO resource_files (resource_id, file_name, file_data, file_size, mime_type)
-           VALUES (?, ?, ?, ?, ?)`,
-          [resourceId, fileName, fileBuffer, fileSizeFormatted, req.file.mimetype || 'application/pdf']
-        );
-        console.log(`✅ File permanently stored in database for: ${resourceId}`);
-      }
+      await persistPdfBinaryToDatabase(resourceId, req.file, fileSizeFormatted);
     } catch (saveErr) {
-      console.warn('Notice saving file to persistent database:', saveErr.message);
+      try { await db.run('DELETE FROM resources WHERE id = ?', [resourceId]); } catch (e) {}
+      storageService.deleteFile(fileName);
+      throw new Error(`Failed to store PDF binary in persistent database: ${saveErr.message}`);
     }
 
     return res.status(201).json({
@@ -302,6 +332,12 @@ async function updateResource(req, res) {
  */
 async function replaceResourceFile(req, res) {
   try {
+    const persistenceError = getPersistentDbError();
+    if (persistenceError) {
+      if (req.file?.filename) storageService.deleteFile(req.file.filename);
+      return res.status(503).json({ success: false, message: persistenceError });
+    }
+
     const { id } = req.params;
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'Please attach a new PDF document.' });
@@ -312,11 +348,11 @@ async function replaceResourceFile(req, res) {
       return res.status(404).json({ success: false, message: 'Resource not found.' });
     }
 
-    // Delete old physical file
-    storageService.deleteFile(resource.file_name);
-
     const newFileName = req.file.filename;
     const newFileSize = storageService.formatBytes(req.file.size);
+
+    // Persist new binary to database first; only swap metadata & delete old file once durable
+    await persistPdfBinaryToDatabase(id, req.file, newFileSize);
 
     await db.run(
       `UPDATE resources 
@@ -325,27 +361,15 @@ async function replaceResourceFile(req, res) {
       [newFileName, newFileName, newFileSize, id]
     );
 
-    // Update persistent file in database
-    try {
-      if (req.file && req.file.path && fs.existsSync(req.file.path)) {
-        const fileBuffer = fs.readFileSync(req.file.path);
-        await db.run('DELETE FROM resource_files WHERE resource_id = ?', [id]);
-        await db.run(
-          `INSERT INTO resource_files (resource_id, file_name, file_data, file_size, mime_type)
-           VALUES (?, ?, ?, ?, ?)`,
-          [id, newFileName, fileBuffer, newFileSize, req.file.mimetype || 'application/pdf']
-        );
-      }
-    } catch (saveErr) {
-      console.warn('Notice updating file in persistent database:', saveErr.message);
-    }
+    // Delete old physical file
+    storageService.deleteFile(resource.file_name);
 
     return res.json({
       success: true,
       message: 'PDF document replaced successfully!'
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: 'Failed to replace PDF file.' });
+    return res.status(500).json({ success: false, message: 'Failed to replace PDF file: ' + (error.message || '') });
   }
 }
 

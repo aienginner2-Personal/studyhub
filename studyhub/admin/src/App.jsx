@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAdminAuth } from './context/AdminAuthContext';
+import { adminApi } from './services/adminApi';
+import { AlertTriangle } from 'lucide-react';
 import AdminSidebar from './components/AdminSidebar';
 import AdminHeader from './components/AdminHeader';
 
@@ -15,6 +17,14 @@ import AnalyticsPage from './pages/AnalyticsPage';
 export default function App() {
   const { isAuthenticated, isLoading } = useAdminAuth();
   const [activeTab, setActiveTab] = useState('overview');
+  const [dbHealth, setDbHealth] = useState(null);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    adminApi.getHealth()
+      .then((res) => setDbHealth(res))
+      .catch(() => {});
+  }, [isAuthenticated, activeTab]);
 
   if (isLoading) {
     return (
@@ -62,6 +72,21 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         <AdminHeader title={meta.title} subtitle={meta.subtitle} />
+
+        {dbHealth && dbHealth.persistent === false && (
+          <div className="mx-6 sm:mx-8 mt-4 p-4 rounded-2xl bg-terracotta/10 border border-terracotta/40 text-forest flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-terracotta shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1">
+              <p className="font-bold text-terracotta">
+                Warning: Persistent Cloud Database (Neon PostgreSQL) is NOT connected!
+              </p>
+              <p className="text-forest/80">
+                Server is currently on temporary SQLite storage. Any uploaded files would be lost on server restart.
+                {dbHealth.lastPgError ? ` Error: ${dbHealth.lastPgError}` : ' Check DATABASE_URL and DB_TYPE=postgres in Render Environment Variables.'}
+              </p>
+            </div>
+          </div>
+        )}
 
         <main className="flex-1 p-6 sm:p-8 max-w-7xl w-full mx-auto">
           {activeTab === 'overview' && <OverviewPage onNavigate={setActiveTab} />}

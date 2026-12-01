@@ -120,7 +120,8 @@ async function ensurePhysicalFile(resource) {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
-      fs.writeFileSync(physicalPath, fileRow.file_data);
+      const fileBuf = Buffer.isBuffer(fileRow.file_data) ? fileRow.file_data : Buffer.from(fileRow.file_data);
+      fs.writeFileSync(physicalPath, fileBuf);
       console.log(`✅ Auto-recovered PDF file from persistent database: ${resource.file_name}`);
       return physicalPath;
     }

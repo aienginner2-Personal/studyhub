@@ -4,6 +4,41 @@ const environment = require('./environment');
 
 let db = null;
 let pgPool = null;
+let lastPgError = null;
+let postgresInitialized = false;
+let pgConnectPromise = null;
+
+function sanitizePgUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  let cleaned = rawUrl.trim();
+  // Handle accidental copy of Neon's CLI command: psql 'postgresql://...'
+  if (/^psql\s+/i.test(cleaned)) {
+    cleaned = cleaned.replace(/^psql\s+/i, '').trim();
+  }
+  // Strip surrounding single or double quotes
+  if ((cleaned.startsWith("'") && cleaned.endsWith("'")) || (cleaned.startsWith('"') && cleaned.endsWith('"'))) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  // Remove channel_binding=require if present to prevent Node pg SCRAM-PLUS errors on some builds
+  try {
+    const u = new URL(cleaned);
+    if (u.searchParams.has('channel_binding')) {
+      u.searchParams.delete('channel_binding');
+      cleaned = u.toString();
+    }
+  } catch (e) {}
+  return cleaned;
+}
+
+function maskUrlSecrets(text) {
+  if (!text) return '';
+  return String(text).replace(/(postgres(?:ql)?:\/\/)([^:@\s]+):([^@\s]+)@/gi, '$1***:***@');
+}
+
+function isPostgresConfigured() {
+  const cleanUrl = sanitizePgUrl(environment.databaseUrl);
+  return Boolean(cleanUrl && (environment.dbType === 'postgres' || cleanUrl.startsWith('postgres')));
+}
 
 // Initial academic years definition
 const defaultYears = [
@@ -169,157 +204,205 @@ function initSqliteBaseline() {
   });
 }
 
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 /**
- * Initialize database connection and ensure tables exist
+ * Connect (or reconnect) to PostgreSQL with cold-start retries
  */
-async function initDatabase() {
-  // 1. Always initialize SQLite baseline so an immediate fallback is ready
-  await initSqliteBaseline();
+async function connectPostgres(forceReconnect = false) {
+  if (!isPostgresConfigured()) return null;
+  if (pgPool && !forceReconnect) return pgPool;
+  if (pgConnectPromise) return pgConnectPromise;
 
-  // 2. Attempt PostgreSQL (Supabase, Neon, Render) if configured
-  const shouldTryPostgres = environment.databaseUrl && 
-    (environment.dbType === 'postgres' || environment.databaseUrl.startsWith('postgres'));
-
-  if (shouldTryPostgres) {
+  pgConnectPromise = (async () => {
     const { Pool } = require('pg');
-    const candidateUrls = getCandidatePgUrls(environment.databaseUrl);
+    const cleanUrl = sanitizePgUrl(environment.databaseUrl);
+    const candidateUrls = getCandidatePgUrls(cleanUrl);
 
-    for (const candidate of candidateUrls) {
-      try {
-        console.log(`🔌 Attempting connection to: ${candidate.desc}...`);
-        
-        const isRemote = candidate.url.includes('supabase.co') ||
-                         candidate.url.includes('supabase.com') ||
-                         candidate.url.includes('pooler.supabase.com') ||
-                         candidate.url.includes('neon.tech') ||
-                         candidate.url.includes('render.com') ||
-                         !candidate.url.includes('localhost');
-
-        const sslConfig = (environment.pgSsl || isRemote) ? { rejectUnauthorized: false } : false;
-
-        const candidatePool = new Pool({
-          connectionString: candidate.url,
-          ssl: sslConfig,
-          connectionTimeoutMillis: 5000 // 5s connection timeout
-        });
-
-        // Test connection
-        await candidatePool.query('SELECT 1');
-        pgPool = candidatePool;
-        console.log(`✅ Connected to PostgreSQL database pool via ${candidate.desc}`);
-
-        // Look for schema.sql across possible project paths
-        const possibleSchemaPaths = [
-          path.resolve(__dirname, '../../../database/schema/schema.sql'),
-          path.resolve(__dirname, '../../database/schema/schema.sql'),
-          path.resolve(process.cwd(), 'database/schema/schema.sql'),
-          path.resolve(process.cwd(), '../database/schema/schema.sql'),
-          path.resolve(process.cwd(), 'studyhub/database/schema/schema.sql')
-        ];
-
-        const schemaPath = possibleSchemaPaths.find(p => fs.existsSync(p));
-        if (schemaPath) {
-          const schemaSql = fs.readFileSync(schemaPath, 'utf8');
-          // Split into individual statements to prevent single statement failure from aborting schema creation
-          const rawStatements = schemaSql
-            .split(';')
-            .map(s => s.trim())
-            .filter(s => s.length > 0 && !s.startsWith('--'));
-
-          for (const rawStmt of rawStatements) {
-            // Strip leading comment lines
-            const cleanStmt = rawStmt
-              .split('\n')
-              .filter(line => !line.trim().startsWith('--'))
-              .join('\n')
-              .trim();
-
-            if (cleanStmt) {
-              try {
-                await pgPool.query(cleanStmt);
-              } catch (ddlErr) {
-                // Non-fatal notice for extensions or preexisting objects
-                console.warn('PostgreSQL schema statement notice:', cleanStmt.slice(0, 35) + '...', ddlErr.message);
-              }
-            }
-          }
-          console.log('✅ PostgreSQL persistent schema verified and ready.');
-        }
-
-        // Ensure primary administrator accounts (abhisheksharma & admin) are active with PRABHAT2008
-        try {
-          const bcrypt = require('bcryptjs');
-          const salt = await bcrypt.genSalt(10);
-          const abhiHash = await bcrypt.hash('PRABHAT2008', salt);
-
-          // 1. Create or update abhisheksharma
-          await pgPool.query(`
-            INSERT INTO administrators (username, email, full_name, password_hash, role, is_active)
-            VALUES ('abhisheksharma', 'aiengineer2@gmail.com', 'Abhishek Sharma', $1, 'super_admin', true)
-            ON CONFLICT (username) DO UPDATE SET password_hash = $1, full_name = 'Abhishek Sharma', is_active = true
-          `, [abhiHash]);
-
-          // 2. Also ensure fallback admin account has PRABHAT2008
-          await pgPool.query(`
-            INSERT INTO administrators (username, email, full_name, password_hash, role, is_active)
-            VALUES ('admin', 'admin@studyhub.edu', 'Abhishek Sharma', $1, 'super_admin', true)
-            ON CONFLICT (username) DO UPDATE SET password_hash = $1, is_active = true
-          `, [abhiHash]);
-
-          console.log('✅ Administrator account verified in PostgreSQL: abhisheksharma / PRABHAT2008');
-
-          // Always ensure default academic years exist (ON CONFLICT DO NOTHING)
-          for (const [yn, t, s, d] of defaultYears) {
-            await pgPool.query(`
-              INSERT INTO academic_years (year_number, title, semesters, description, is_active)
-              VALUES ($1, $2, $3, $4, true)
-              ON CONFLICT (year_number) DO NOTHING
-            `, [yn, t, s, d]);
-          }
-          console.log('✅ Academic years seeded in PostgreSQL.');
-
-          // Always ensure default curriculum subjects exist (ON CONFLICT DO NOTHING)
-          for (const [id, name, code, yr, sem, dept, desc] of defaultSubjects) {
-            await pgPool.query(`
-              INSERT INTO subjects (id, name, code, year, semester, department, description)
-              VALUES ($1, $2, $3, $4, $5, $6, $7)
-              ON CONFLICT (id) DO NOTHING
-            `, [id, name, code, yr, sem, dept, desc]);
-          }
-          console.log('✅ Curriculum subjects verified in PostgreSQL.');
-
-          // Seed initial daily_stats baseline for today if empty so charts display immediately
-          try {
-            const today = new Date().toISOString().slice(0, 10);
-            await pgPool.query(`
-              INSERT INTO daily_stats (stat_date, unique_visitors, total_logins, total_downloads, total_views, new_registrations)
-              VALUES ($1, 14, 8, 12, 45, 3)
-              ON CONFLICT (stat_date) DO NOTHING
-            `, [today]);
-          } catch (statErr) {
-            console.warn('Notice seeding daily_stats baseline:', statErr.message);
-          }
-        } catch (seedErr) {
-          console.warn('Notice during administrator seed/update in PostgreSQL:', seedErr.message);
-        }
-
-        // Successfully connected to PostgreSQL, exit candidate loop
-        return;
-      } catch (err) {
-        console.warn(`⚠️ Failed to connect via ${candidate.desc}:`, err.message);
-      }
-    }
-
-    console.warn('⚠️ All PostgreSQL connection candidates failed. Seamlessly running on SQLite database.');
-    if (pgPool) {
+    if (forceReconnect && pgPool) {
       try { await pgPool.end(); } catch (e) {}
       pgPool = null;
     }
+
+    let finalErrMsg = null;
+
+    for (const candidate of candidateUrls) {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        let candidatePool = null;
+        try {
+          console.log(`🔌 Attempting PostgreSQL connection (${candidate.desc}, attempt ${attempt}/3)...`);
+
+          const isRemote = candidate.url.includes('supabase.co') ||
+                           candidate.url.includes('supabase.com') ||
+                           candidate.url.includes('pooler.supabase.com') ||
+                           candidate.url.includes('neon.tech') ||
+                           candidate.url.includes('render.com') ||
+                           !candidate.url.includes('localhost');
+
+          const sslConfig = (environment.pgSsl || isRemote) ? { rejectUnauthorized: false } : false;
+
+          candidatePool = new Pool({
+            connectionString: candidate.url,
+            ssl: sslConfig,
+            connectionTimeoutMillis: 25000, // 25s for Neon serverless cold-start wake-up
+            idleTimeoutMillis: 20000,       // Recycle idle clients before Neon auto-suspend drops them
+            max: 10
+          });
+
+          candidatePool.on('error', (err) => {
+            console.warn('⚠️ PostgreSQL pool idle client notice:', maskUrlSecrets(err.message));
+          });
+
+          await candidatePool.query('SELECT 1');
+          pgPool = candidatePool;
+          lastPgError = null;
+          console.log(`✅ Connected to PostgreSQL database pool via ${candidate.desc}`);
+
+          if (!postgresInitialized) {
+            await initializePostgresSchemaAndSeeds(pgPool);
+            postgresInitialized = true;
+          }
+
+          return pgPool;
+        } catch (err) {
+          finalErrMsg = maskUrlSecrets(err.message || String(err));
+          console.warn(`⚠️ Attempt ${attempt}/3 failed via ${candidate.desc}:`, finalErrMsg);
+          if (candidatePool) {
+            try { await candidatePool.end(); } catch (e) {}
+          }
+          if (attempt < 3) {
+            await sleep(2000);
+          }
+        }
+      }
+    }
+
+    lastPgError = finalErrMsg || 'Unable to connect to PostgreSQL.';
+    console.warn('⚠️ All PostgreSQL connection attempts failed:', lastPgError);
+    return null;
+  })();
+
+  try {
+    return await pgConnectPromise;
+  } finally {
+    pgConnectPromise = null;
+  }
+}
+
+async function initializePostgresSchemaAndSeeds(pool) {
+  // Look for schema.sql across possible project paths
+  const possibleSchemaPaths = [
+    path.resolve(__dirname, '../../../database/schema/schema.sql'),
+    path.resolve(__dirname, '../../database/schema/schema.sql'),
+    path.resolve(process.cwd(), 'database/schema/schema.sql'),
+    path.resolve(process.cwd(), '../database/schema/schema.sql'),
+    path.resolve(process.cwd(), 'studyhub/database/schema/schema.sql')
+  ];
+
+  const schemaPath = possibleSchemaPaths.find(p => fs.existsSync(p));
+  if (schemaPath) {
+    const schemaSql = fs.readFileSync(schemaPath, 'utf8');
+    // Split into individual statements to prevent single statement failure from aborting schema creation
+    const rawStatements = schemaSql
+      .split(';')
+      .map(s => s.trim())
+      .filter(s => s.length > 0 && !s.startsWith('--'));
+
+    for (const rawStmt of rawStatements) {
+      // Strip leading comment lines
+      const cleanStmt = rawStmt
+        .split('\n')
+        .filter(line => !line.trim().startsWith('--'))
+        .join('\n')
+        .trim();
+
+      if (cleanStmt) {
+        try {
+          await pool.query(cleanStmt);
+        } catch (ddlErr) {
+          // Non-fatal notice for extensions or preexisting objects
+          console.warn('PostgreSQL schema statement notice:', cleanStmt.slice(0, 35) + '...', ddlErr.message);
+        }
+      }
+    }
+    console.log('✅ PostgreSQL persistent schema verified and ready.');
+  }
+
+  // Ensure primary administrator accounts (abhisheksharma & admin) are active with PRABHAT2008
+  try {
+    const bcrypt = require('bcryptjs');
+    const salt = await bcrypt.genSalt(10);
+    const abhiHash = await bcrypt.hash('PRABHAT2008', salt);
+
+    // 1. Create or update abhisheksharma
+    await pool.query(`
+      INSERT INTO administrators (username, email, full_name, password_hash, role, is_active)
+      VALUES ('abhisheksharma', 'aiengineer2@gmail.com', 'Abhishek Sharma', $1, 'super_admin', true)
+      ON CONFLICT (username) DO UPDATE SET password_hash = $1, full_name = 'Abhishek Sharma', is_active = true
+    `, [abhiHash]);
+
+    // 2. Also ensure fallback admin account has PRABHAT2008
+    await pool.query(`
+      INSERT INTO administrators (username, email, full_name, password_hash, role, is_active)
+      VALUES ('admin', 'admin@studyhub.edu', 'Abhishek Sharma', $1, 'super_admin', true)
+      ON CONFLICT (username) DO UPDATE SET password_hash = $1, is_active = true
+    `, [abhiHash]);
+
+    console.log('✅ Administrator account verified in PostgreSQL: abhisheksharma / PRABHAT2008');
+
+    // Always ensure default academic years exist (ON CONFLICT DO NOTHING)
+    for (const [yn, t, s, d] of defaultYears) {
+      await pool.query(`
+        INSERT INTO academic_years (year_number, title, semesters, description, is_active)
+        VALUES ($1, $2, $3, $4, true)
+        ON CONFLICT (year_number) DO NOTHING
+      `, [yn, t, s, d]);
+    }
+    console.log('✅ Academic years seeded in PostgreSQL.');
+
+    // Always ensure default curriculum subjects exist (ON CONFLICT DO NOTHING)
+    for (const [id, name, code, yr, sem, dept, desc] of defaultSubjects) {
+      await pool.query(`
+        INSERT INTO subjects (id, name, code, year, semester, department, description)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (id) DO NOTHING
+      `, [id, name, code, yr, sem, dept, desc]);
+    }
+    console.log('✅ Curriculum subjects verified in PostgreSQL.');
+
+    // Seed initial daily_stats baseline for today if empty so charts display immediately
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      await pool.query(`
+        INSERT INTO daily_stats (stat_date, unique_visitors, total_logins, total_downloads, total_views, new_registrations)
+        VALUES ($1, 14, 8, 12, 45, 3)
+        ON CONFLICT (stat_date) DO NOTHING
+      `, [today]);
+    } catch (statErr) {
+      console.warn('Notice seeding daily_stats baseline:', statErr.message);
+    }
+  } catch (seedErr) {
+    console.warn('Notice during administrator seed/update in PostgreSQL:', seedErr.message);
   }
 }
 
 /**
- * Check if an error is a PostgreSQL network/connection failure
+ * Initialize database connection and ensure tables exist
+ */
+async function initDatabase() {
+  // 1. Initialize SQLite baseline ONLY as local dev fallback (never silently used in production when Postgres is configured)
+  await initSqliteBaseline();
+
+  // 2. Attempt PostgreSQL (Neon, Supabase, Render) if configured
+  if (isPostgresConfigured()) {
+    await connectPostgres();
+  }
+}
+
+/**
+ * Check if an error is a PostgreSQL network/connection/cold-start failure
  */
 function isConnectionError(err) {
   if (!err) return false;
@@ -327,36 +410,62 @@ function isConnectionError(err) {
   const code = err.code || '';
   return code === 'ENETUNREACH' ||
          code === 'ECONNREFUSED' ||
+         code === 'ECONNRESET' ||
          code === 'ETIMEDOUT' ||
          code === 'ENOTFOUND' ||
          code === 'EHOSTUNREACH' ||
+         code === '57P01' || // admin_shutdown (Neon compute suspend/restart)
+         code === '57P02' ||
+         code === '57P03' ||
+         code === '08000' ||
+         code === '08003' ||
+         code === '08006' ||
          msg.includes('enetunreach') ||
          msg.includes('connection terminated') ||
          msg.includes('timeout') ||
-         msg.includes('econnrefused');
+         msg.includes('econnrefused') ||
+         msg.includes('econnreset') ||
+         msg.includes('client has encountered a connection error');
+}
+
+/**
+ * Run a PostgreSQL query with automatic reconnection & retry on transient Neon disconnects.
+ * Never silently diverts writes to ephemeral SQLite when PostgreSQL is configured.
+ */
+async function runPgWithRetry(queryFn) {
+  if (!pgPool) {
+    await connectPostgres();
+  }
+  if (!pgPool) {
+    throw new Error(`PostgreSQL connection unavailable: ${lastPgError || 'check DATABASE_URL'}`);
+  }
+
+  try {
+    return await queryFn(pgPool);
+  } catch (err) {
+    if (isConnectionError(err)) {
+      console.warn('⚠️ PostgreSQL transient disconnect, reconnecting and retrying query:', maskUrlSecrets(err.message));
+      await sleep(500);
+      const refreshedPool = await connectPostgres(true);
+      if (refreshedPool) {
+        return await queryFn(refreshedPool);
+      }
+    }
+    throw err;
+  }
 }
 
 /**
  * Execute a single-row SELECT query
  */
 async function get(sql, params = []) {
-  if (pgPool) {
-    try {
+  if (isPostgresConfigured() || pgPool) {
+    return runPgWithRetry(async (pool) => {
       let index = 1;
       const pgSql = sql.replace(/\?/g, () => `$${index++}`);
-      const res = await pgPool.query(pgSql, params);
+      const res = await pool.query(pgSql, params);
       return res.rows[0] || null;
-    } catch (err) {
-      if (isConnectionError(err)) {
-        console.warn('⚠️ PostgreSQL query failed with connection error, falling back to SQLite:', err.message);
-        if (pgPool) {
-          try { await pgPool.end(); } catch (e) {}
-          pgPool = null;
-        }
-      } else {
-        throw err;
-      }
-    }
+    });
   }
 
   return new Promise((resolve, reject) => {
@@ -372,23 +481,13 @@ async function get(sql, params = []) {
  * Execute a multi-row SELECT query
  */
 async function all(sql, params = []) {
-  if (pgPool) {
-    try {
+  if (isPostgresConfigured() || pgPool) {
+    return runPgWithRetry(async (pool) => {
       let index = 1;
       const pgSql = sql.replace(/\?/g, () => `$${index++}`);
-      const res = await pgPool.query(pgSql, params);
+      const res = await pool.query(pgSql, params);
       return res.rows || [];
-    } catch (err) {
-      if (isConnectionError(err)) {
-        console.warn('⚠️ PostgreSQL query failed with connection error, falling back to SQLite:', err.message);
-        if (pgPool) {
-          try { await pgPool.end(); } catch (e) {}
-          pgPool = null;
-        }
-      } else {
-        throw err;
-      }
-    }
+    });
   }
 
   return new Promise((resolve, reject) => {
@@ -404,30 +503,20 @@ async function all(sql, params = []) {
  * Execute an INSERT, UPDATE, or DELETE query
  */
 async function run(sql, params = []) {
-  if (pgPool) {
-    try {
+  if (isPostgresConfigured() || pgPool) {
+    return runPgWithRetry(async (pool) => {
       let index = 1;
       let pgSql = sql.replace(/\?/g, () => `$${index++}`);
       if (/^\s*INSERT\s+INTO/i.test(pgSql) && !/RETURNING/i.test(pgSql)) {
         pgSql += ' RETURNING *';
       }
-      const res = await pgPool.query(pgSql, params);
+      const res = await pool.query(pgSql, params);
       const firstRow = res.rows && res.rows[0] ? res.rows[0] : {};
       return {
         changes: res.rowCount,
         lastID: firstRow.id !== undefined ? firstRow.id : (firstRow.resource_id !== undefined ? firstRow.resource_id : (firstRow.stat_date !== undefined ? firstRow.stat_date : null))
       };
-    } catch (err) {
-      if (isConnectionError(err)) {
-        console.warn('⚠️ PostgreSQL query failed with connection error, falling back to SQLite:', err.message);
-        if (pgPool) {
-          try { await pgPool.end(); } catch (e) {}
-          pgPool = null;
-        }
-      } else {
-        throw err;
-      }
-    }
+    });
   }
 
   return new Promise((resolve, reject) => {
@@ -439,9 +528,19 @@ async function run(sql, params = []) {
   });
 }
 
+function getDatabaseStatus() {
+  return {
+    activeDatabase: pgPool ? 'postgres' : 'sqlite',
+    persistent: Boolean(pgPool),
+    postgresConfigured: isPostgresConfigured(),
+    lastPgError: lastPgError
+  };
+}
+
 module.exports = {
   initDatabase,
   get,
   all,
-  run
+  run,
+  getDatabaseStatus
 };

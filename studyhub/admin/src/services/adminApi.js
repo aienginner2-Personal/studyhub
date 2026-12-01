@@ -205,5 +205,10 @@ export const adminApi = {
       body: JSON.stringify(profileData)
     });
     return handleResponse(res);
+  },
+
+  async getHealth() {
+    const res = await fetch(`${API_BASE}/health`);
+    return handleResponse(res);
   }
 };
