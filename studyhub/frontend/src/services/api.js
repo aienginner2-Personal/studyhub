@@ -4,6 +4,34 @@
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://studyhub-srqh.onrender.com/api').replace(/\/+$/, '');
 
+// Short-lived client cache + in-flight request deduplication for snappy page transitions
+const responseCache = new Map();
+const inFlightRequests = new Map();
+
+async function cachedFetchJson(url, options = {}, ttlMs = 30000) {
+  const cached = responseCache.get(url);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.data;
+  }
+  if (inFlightRequests.has(url)) {
+    return inFlightRequests.get(url);
+  }
+  const reqPromise = (async () => {
+    try {
+      const res = await fetch(url, options);
+      const data = await handleResponse(res);
+      if (data && data.success) {
+        responseCache.set(url, { data, expiresAt: Date.now() + ttlMs });
+      }
+      return data;
+    } finally {
+      inFlightRequests.delete(url);
+    }
+  })();
+  inFlightRequests.set(url, reqPromise);
+  return reqPromise;
+}
+
 function getAuthHeaders() {
   const token = localStorage.getItem('studyhub_student_token');
   return {
@@ -60,6 +88,11 @@ export const api = {
     return handleResponse(res);
   },
 
+  // Pre-warm backend silently on app start
+  prewarmBackend() {
+    fetch(`${API_BASE}/health`).catch(() => {});
+  },
+
   // Resource endpoints
   async getResources(params = {}) {
     const query = new URLSearchParams();
@@ -68,10 +101,8 @@ export const api = {
         query.append(key, val);
       }
     });
-    const res = await fetch(`${API_BASE}/resources?${query.toString()}`, {
-      headers: getAuthHeaders()
-    });
-    return handleResponse(res);
+    const url = `${API_BASE}/resources?${query.toString()}`;
+    return cachedFetchJson(url, { headers: getAuthHeaders() }, 30000);
   },
 
   async getResourceById(id) {
@@ -88,18 +119,16 @@ export const api = {
         query.append(key, val);
       }
     });
-    const res = await fetch(`${API_BASE}/resources/subjects?${query.toString()}`);
-    return handleResponse(res);
+    const url = `${API_BASE}/resources/subjects?${query.toString()}`;
+    return cachedFetchJson(url, {}, 120000);
   },
 
   async getAcademicYears() {
-    const res = await fetch(`${API_BASE}/resources/academic-years`);
-    return handleResponse(res);
+    return cachedFetchJson(`${API_BASE}/resources/academic-years`, {}, 300000);
   },
 
   async getPortalStats() {
-    const res = await fetch(`${API_BASE}/resources/stats`);
-    return handleResponse(res);
+    return cachedFetchJson(`${API_BASE}/resources/stats`, {}, 30000);
   },
 
   // Protected PDF Download URL

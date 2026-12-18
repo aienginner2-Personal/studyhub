@@ -2,7 +2,11 @@ const path = require('path');
 const fs = require('fs');
 const db = require('../config/db');
 const storageService = require('../services/storageService');
+const cacheService = require('../services/cacheService');
 const { recordEvent } = require('../middleware/analytics');
+
+// Deduplicates concurrent Neon -> disk PDF recoveries for the same resource
+const inFlightRestores = new Map();
 
 /**
  * Get all resources with search, year, department, category, and subject filters
@@ -16,9 +20,15 @@ async function getAllResources(req, res) {
       subject_id,
       category,
       search,
-      page = 1,
-      limit = 50
+      limit
     } = req.query;
+
+    const cacheKey = `resources:${JSON.stringify({ year, department, semester, subject_id, category, search, limit })}`;
+    const cached = cacheService.get(cacheKey);
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=30');
+      return res.json(cached);
+    }
 
     let query = 'SELECT * FROM resources WHERE is_available = TRUE';
     const params = [];
@@ -57,13 +67,22 @@ async function getAllResources(req, res) {
 
     query += ' ORDER BY created_at DESC, year ASC, semester ASC, title ASC';
 
-    const resources = await db.all(query, params);
+    const parsedLimit = parseInt(limit, 10);
+    if (!Number.isNaN(parsedLimit) && parsedLimit > 0 && parsedLimit <= 500) {
+      query += ' LIMIT ?';
+      params.push(parsedLimit);
+    }
 
-    return res.json({
+    const resources = await db.all(query, params);
+    const payload = {
       success: true,
       count: resources.length,
       resources
-    });
+    };
+
+    cacheService.set(cacheKey, payload, 45000);
+    res.setHeader('Cache-Control', 'public, max-age=30');
+    return res.json(payload);
   } catch (error) {
     console.error('Error fetching resources:', error);
     return res.status(500).json({
@@ -103,7 +122,7 @@ async function getResourceById(req, res) {
 
 /**
  * Helper to ensure the physical PDF file exists on disk,
- * automatically restoring it from persistent database storage if the container was restarted.
+ * deduplicating concurrent recoveries from Neon PostgreSQL and writing atomically.
  */
 async function ensurePhysicalFile(resource) {
   if (!resource) return null;
@@ -112,24 +131,35 @@ async function ensurePhysicalFile(resource) {
     return physicalPath;
   }
 
-  // If container restarted and wiped local disk, auto-recover from database!
-  try {
-    const fileRow = await db.get('SELECT file_data FROM resource_files WHERE resource_id = ?', [resource.id]);
-    if (fileRow && fileRow.file_data) {
-      const dir = path.dirname(physicalPath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
-      const fileBuf = Buffer.isBuffer(fileRow.file_data) ? fileRow.file_data : Buffer.from(fileRow.file_data);
-      fs.writeFileSync(physicalPath, fileBuf);
-      console.log(`✅ Auto-recovered PDF file from persistent database: ${resource.file_name}`);
-      return physicalPath;
-    }
-  } catch (err) {
-    console.warn('Persistent file recovery notice:', err.message);
+  if (inFlightRestores.has(resource.id)) {
+    return inFlightRestores.get(resource.id);
   }
 
-  return null;
+  const restorePromise = (async () => {
+    try {
+      const fileRow = await db.get('SELECT file_data FROM resource_files WHERE resource_id = ?', [resource.id]);
+      if (fileRow && fileRow.file_data) {
+        const dir = path.dirname(physicalPath);
+        if (!fs.existsSync(dir)) {
+          fs.mkdirSync(dir, { recursive: true });
+        }
+        const fileBuf = Buffer.isBuffer(fileRow.file_data) ? fileRow.file_data : Buffer.from(fileRow.file_data);
+        const tmpPath = `${physicalPath}.${Date.now()}.tmp`;
+        fs.writeFileSync(tmpPath, fileBuf);
+        fs.renameSync(tmpPath, physicalPath);
+        console.log(`✅ Auto-recovered PDF file from persistent database: ${resource.file_name}`);
+        return physicalPath;
+      }
+    } catch (err) {
+      console.warn('Persistent file recovery notice:', err.message);
+    } finally {
+      inFlightRestores.delete(resource.id);
+    }
+    return null;
+  })();
+
+  inFlightRestores.set(resource.id, restorePromise);
+  return restorePromise;
 }
 
 /**
@@ -149,10 +179,8 @@ async function downloadResource(req, res) {
     }
 
     const physicalPath = await ensurePhysicalFile(resource);
-    
-    // Check if physical file exists on server
+
     if (!physicalPath || !fs.existsSync(physicalPath)) {
-      // If it's a seed or sample URL, redirect safely or return dummy buffer
       if (resource.file_path && resource.file_path.startsWith('http')) {
         return res.redirect(resource.file_path);
       }
@@ -162,22 +190,27 @@ async function downloadResource(req, res) {
       });
     }
 
-    // Increment downloads count in database
-    await db.run('UPDATE resources SET downloads_count = downloads_count + 1 WHERE id = ?', [id]);
-
-    // Record usage analytics event
-    await recordEvent('pdf_download', {
-      userId: req.student ? req.student.user_id : 'auth_user',
-      resourceId: id,
-      req
+    // Update counters asynchronously so file transfer starts immediately
+    setImmediate(async () => {
+      try {
+        await db.run('UPDATE resources SET downloads_count = downloads_count + 1 WHERE id = ?', [id]);
+        await recordEvent('pdf_download', {
+          userId: req.student ? req.student.user_id : 'auth_user',
+          resourceId: id,
+          req
+        });
+        cacheService.invalidatePrefix('resources:');
+        cacheService.invalidatePrefix('portal_stats');
+      } catch (e) {}
     });
 
-    // Send file as attachment download
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(resource.title || 'study-material')}.pdf"`);
-    
-    const fileStream = fs.createReadStream(physicalPath);
-    fileStream.pipe(res);
+    return res.sendFile(path.resolve(physicalPath), {
+      acceptRanges: true,
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="${encodeURIComponent(resource.title || 'study-material')}.pdf"`
+      }
+    });
   } catch (error) {
     console.error('Download error:', error);
     return res.status(500).json({ success: false, message: 'Download failed.' });
@@ -185,7 +218,7 @@ async function downloadResource(req, res) {
 }
 
 /**
- * Preview PDF file in browser (Inline viewer)
+ * Preview PDF file in browser (Inline viewer with HTTP Byte-Range streaming support)
  */
 async function previewResource(req, res) {
   try {
@@ -204,13 +237,17 @@ async function previewResource(req, res) {
       return res.status(404).json({ success: false, message: 'PDF document not found on server.' });
     }
 
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(resource.title || 'document')}.pdf"`);
-    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.removeHeader('X-Frame-Options');
-    
-    const fileStream = fs.createReadStream(physicalPath);
-    fileStream.pipe(res);
+    return res.sendFile(path.resolve(physicalPath), {
+      acceptRanges: true,
+      maxAge: 3600 * 1000,
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `inline; filename="${encodeURIComponent(resource.title || 'document')}.pdf"`,
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+        'Cache-Control': 'public, max-age=3600'
+      }
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Preview failed.' });
   }
@@ -222,6 +259,13 @@ async function previewResource(req, res) {
 async function getSubjects(req, res) {
   try {
     const { year, department } = req.query;
+    const cacheKey = `subjects:${year || 'all'}:${department || 'all'}`;
+    const cached = cacheService.get(cacheKey);
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=120');
+      return res.json(cached);
+    }
+
     let query = 'SELECT * FROM subjects WHERE 1=1';
     const params = [];
 
@@ -236,8 +280,11 @@ async function getSubjects(req, res) {
 
     query += ' ORDER BY year ASC, semester ASC, name ASC';
     const subjects = await db.all(query, params);
+    const payload = { success: true, subjects };
 
-    return res.json({ success: true, subjects });
+    cacheService.set(cacheKey, payload, 5 * 60 * 1000);
+    res.setHeader('Cache-Control', 'public, max-age=120');
+    return res.json(payload);
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to fetch subjects.' });
   }
@@ -248,8 +295,18 @@ async function getSubjects(req, res) {
  */
 async function getAcademicYears(req, res) {
   try {
+    const cached = cacheService.get('academic_years');
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.json(cached);
+    }
+
     const years = await db.all('SELECT * FROM academic_years WHERE is_active = TRUE ORDER BY year_number ASC');
-    return res.json({ success: true, years });
+    const payload = { success: true, years };
+
+    cacheService.set('academic_years', payload, 10 * 60 * 1000);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.json(payload);
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to fetch academic years.' });
   }
@@ -260,24 +317,34 @@ async function getAcademicYears(req, res) {
  */
 async function getPortalStats(req, res) {
   try {
-    const studentsCount = await db.get("SELECT COUNT(*) as count FROM students WHERE account_status = 'active'");
-    const resourcesCount = await db.get('SELECT COUNT(*) as count FROM resources WHERE is_available = TRUE');
-    const downloadsSum = await db.get('SELECT SUM(downloads_count) as total FROM resources');
-    const pyqsCount = await db.get("SELECT COUNT(*) as count FROM resources WHERE category = 'pyq' AND is_available = TRUE");
-    
-    // Total visits estimate from daily stats + baseline
-    const statsSum = await db.get('SELECT SUM(unique_visitors) as visitors, SUM(total_views) as views FROM daily_stats');
+    const cached = cacheService.get('portal_stats');
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=30');
+      return res.json(cached);
+    }
 
-    return res.json({
+    const [studentsCount, resourcesCount, downloadsSum, pyqsCount, statsSum] = await Promise.all([
+      db.get("SELECT COUNT(*) as count FROM students WHERE account_status = 'active'"),
+      db.get('SELECT COUNT(*) as count FROM resources WHERE is_available = TRUE'),
+      db.get('SELECT SUM(downloads_count) as total FROM resources'),
+      db.get("SELECT COUNT(*) as count FROM resources WHERE category = 'pyq' AND is_available = TRUE"),
+      db.get('SELECT SUM(unique_visitors) as visitors, SUM(total_views) as views FROM daily_stats')
+    ]);
+
+    const payload = {
       success: true,
       stats: {
-        totalStudents: studentsCount ? studentsCount.count : 0,
-        totalResources: resourcesCount ? resourcesCount.count : 0,
-        totalDownloads: (downloadsSum && downloadsSum.total) ? downloadsSum.total : 0,
-        totalPYQs: pyqsCount ? pyqsCount.count : 0,
-        totalVisits: (statsSum && statsSum.views) ? Math.max(1450, statsSum.views + 1450) : 1450
+        totalStudents: studentsCount ? Number(studentsCount.count) : 0,
+        totalResources: resourcesCount ? Number(resourcesCount.count) : 0,
+        totalDownloads: (downloadsSum && downloadsSum.total) ? Number(downloadsSum.total) : 0,
+        totalPYQs: pyqsCount ? Number(pyqsCount.count) : 0,
+        totalVisits: (statsSum && statsSum.views) ? Math.max(1450, Number(statsSum.views) + 1450) : 1450
       }
-    });
+    };
+
+    cacheService.set('portal_stats', payload, 45000);
+    res.setHeader('Cache-Control', 'public, max-age=30');
+    return res.json(payload);
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to fetch stats.' });
   }

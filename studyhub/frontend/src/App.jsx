@@ -3,6 +3,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import AuthModal from './components/AuthModal';
 import PdfViewerModal from './components/PdfViewerModal';
+import { api } from './services/api';
 
 // Pages
 import HomePage from './pages/HomePage';
@@ -21,8 +22,9 @@ export default function App() {
   // PDF Preview State
   const [previewResource, setPreviewResource] = useState(null);
 
-  // Sync state if user navigates back/forward in history
+  // Pre-warm backend and sync state if user navigates back/forward in history
   useEffect(() => {
+    api.prewarmBackend();
     const handlePopState = () => {
       const params = new URLSearchParams(window.location.search);
       setCurrentPage(params.get('page') || 'home');

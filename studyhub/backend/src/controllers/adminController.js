@@ -3,6 +3,7 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const storageService = require('../services/storageService');
+const cacheService = require('../services/cacheService');
 const { appendFeedbackToGoogleSheet, syncAllPendingFeedback } = require('../services/googleSheetsService');
 
 /**
@@ -10,34 +11,41 @@ const { appendFeedbackToGoogleSheet, syncAllPendingFeedback } = require('../serv
  */
 async function getDashboardOverview(req, res) {
   try {
-    const totalStudents = await db.get('SELECT COUNT(*) as count FROM students');
-    const activeStudents = await db.get("SELECT COUNT(*) as count FROM students WHERE account_status = 'active'");
-    const totalLogins = await db.get('SELECT SUM(login_count) as total FROM students');
-    const totalResources = await db.get('SELECT COUNT(*) as count FROM resources');
-    const totalDownloads = await db.get('SELECT SUM(downloads_count) as total FROM resources');
-    const totalViews = await db.get('SELECT SUM(views_count) as total FROM resources');
-    const totalFeedback = await db.get('SELECT COUNT(*) as count FROM feedback');
-
-    // Recent 7 Days Activity
-    const recentActivity = await db.all(
-      `SELECT stat_date, unique_visitors, total_logins, total_downloads, total_views 
-       FROM daily_stats 
-       ORDER BY stat_date DESC LIMIT 7`
-    );
-
-    // Recent 5 Student Registrations
-    const recentStudents = await db.all(
-      `SELECT id, full_name, registration_number, user_id, department, year, created_at, account_status
-       FROM students 
-       ORDER BY created_at DESC LIMIT 5`
-    );
-
-    // Recent 5 Feedback Submissions
-    const recentFeedback = await db.all(
-      `SELECT id, student_name, category, rating, message, created_at, synced_to_sheets 
-       FROM feedback 
-       ORDER BY created_at DESC LIMIT 5`
-    );
+    const [
+      totalStudents,
+      activeStudents,
+      totalLogins,
+      totalResources,
+      totalDownloads,
+      totalViews,
+      totalFeedback,
+      recentActivity,
+      recentStudents,
+      recentFeedback
+    ] = await Promise.all([
+      db.get('SELECT COUNT(*) as count FROM students'),
+      db.get("SELECT COUNT(*) as count FROM students WHERE account_status = 'active'"),
+      db.get('SELECT SUM(login_count) as total FROM students'),
+      db.get('SELECT COUNT(*) as count FROM resources'),
+      db.get('SELECT SUM(downloads_count) as total FROM resources'),
+      db.get('SELECT SUM(views_count) as total FROM resources'),
+      db.get('SELECT COUNT(*) as count FROM feedback'),
+      db.all(
+        `SELECT stat_date, unique_visitors, total_logins, total_downloads, total_views 
+         FROM daily_stats 
+         ORDER BY stat_date DESC LIMIT 7`
+      ),
+      db.all(
+        `SELECT id, full_name, registration_number, user_id, department, year, created_at, account_status
+         FROM students 
+         ORDER BY created_at DESC LIMIT 5`
+      ),
+      db.all(
+        `SELECT id, student_name, category, rating, message, created_at, synced_to_sheets 
+         FROM feedback 
+         ORDER BY created_at DESC LIMIT 5`
+      )
+    ]);
 
     return res.json({
       success: true,
@@ -257,6 +265,9 @@ async function createResource(req, res) {
       throw new Error(`Failed to store PDF binary in persistent database: ${saveErr.message}`);
     }
 
+    cacheService.invalidatePrefix('resources:');
+    cacheService.invalidatePrefix('portal_stats');
+
     return res.status(201).json({
       success: true,
       message: 'Resource uploaded successfully!',
@@ -321,6 +332,9 @@ async function updateResource(req, res) {
       ]
     );
 
+    cacheService.invalidatePrefix('resources:');
+    cacheService.invalidatePrefix('portal_stats');
+
     return res.json({ success: true, message: 'Resource updated successfully.' });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to update resource: ' + (error.message || '') });
@@ -363,6 +377,7 @@ async function replaceResourceFile(req, res) {
 
     // Delete old physical file
     storageService.deleteFile(resource.file_name);
+    cacheService.invalidatePrefix('resources:');
 
     return res.json({
       success: true,
@@ -392,6 +407,8 @@ async function deleteResource(req, res) {
       await db.run('DELETE FROM resource_files WHERE resource_id = ?', [id]);
     } catch (e) {}
     await db.run('DELETE FROM resources WHERE id = ?', [id]);
+    cacheService.invalidatePrefix('resources:');
+    cacheService.invalidatePrefix('portal_stats');
 
     return res.json({ success: true, message: 'Resource deleted successfully.' });
   } catch (error) {
@@ -418,6 +435,7 @@ async function createSubject(req, res) {
       'INSERT INTO subjects (id, name, code, year, semester, department, description) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [id.trim(), name.trim(), code.trim(), parseInt(year, 10), parseInt(semester, 10), department, description.trim()]
     );
+    cacheService.invalidatePrefix('subjects:');
 
     return res.status(201).json({ success: true, message: 'Subject added successfully!' });
   } catch (error) {
@@ -442,6 +460,7 @@ async function updateSubject(req, res) {
        WHERE id = ?`,
       [name, code, year ? parseInt(year, 10) : null, semester ? parseInt(semester, 10) : null, department, description, id]
     );
+    cacheService.invalidatePrefix('subjects:');
 
     return res.json({ success: true, message: 'Subject updated successfully.' });
   } catch (error) {
@@ -453,6 +472,7 @@ async function deleteSubject(req, res) {
   try {
     const { id } = req.params;
     await db.run('DELETE FROM subjects WHERE id = ?', [id]);
+    cacheService.invalidatePrefix('subjects:');
     return res.json({ success: true, message: 'Subject removed.' });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to remove subject.' });
@@ -533,12 +553,34 @@ async function exportFeedbackCsv(req, res) {
  */
 async function getDetailedAnalytics(req, res) {
   try {
-    // 1. Daily trend for the past 30 days
-    const dailyTrend = await db.all(
-      `SELECT stat_date, unique_visitors, total_logins, total_downloads, total_views, new_registrations 
-       FROM daily_stats 
-       ORDER BY stat_date DESC LIMIT 30`
-    );
+    const [dailyTrend, topDownloads, topViews, subjectDistribution, categoryDistribution] = await Promise.all([
+      db.all(
+        `SELECT stat_date, unique_visitors, total_logins, total_downloads, total_views, new_registrations 
+         FROM daily_stats 
+         ORDER BY stat_date DESC LIMIT 30`
+      ),
+      db.all(
+        `SELECT id, title, subject_name, year, category, downloads_count 
+         FROM resources 
+         ORDER BY downloads_count DESC LIMIT 10`
+      ),
+      db.all(
+        `SELECT id, title, subject_name, year, category, views_count 
+         FROM resources 
+         ORDER BY views_count DESC LIMIT 10`
+      ),
+      db.all(
+        `SELECT subject_name, COUNT(*) as count 
+         FROM resources 
+         GROUP BY subject_name 
+         ORDER BY count DESC LIMIT 8`
+      ),
+      db.all(
+        `SELECT category, COUNT(*) as count 
+         FROM resources 
+         GROUP BY category`
+      )
+    ]);
 
     let formattedTrend = (dailyTrend && dailyTrend.length > 0) ? dailyTrend.reverse() : [];
     if (formattedTrend.length === 0) {
@@ -558,35 +600,6 @@ async function getDetailedAnalytics(req, res) {
         });
       }
     }
-
-    // 2. Top 10 Most Downloaded PDFs
-    const topDownloads = await db.all(
-      `SELECT id, title, subject_name, year, category, downloads_count 
-       FROM resources 
-       ORDER BY downloads_count DESC LIMIT 10`
-    );
-
-    // 3. Top 10 Most Viewed Resources
-    const topViews = await db.all(
-      `SELECT id, title, subject_name, year, category, views_count 
-       FROM resources 
-       ORDER BY views_count DESC LIMIT 10`
-    );
-
-    // 4. Resource distribution by Subject
-    const subjectDistribution = await db.all(
-      `SELECT subject_name, COUNT(*) as count 
-       FROM resources 
-       GROUP BY subject_name 
-       ORDER BY count DESC LIMIT 8`
-    );
-
-    // 5. Category breakdown
-    const categoryDistribution = await db.all(
-      `SELECT category, COUNT(*) as count 
-       FROM resources 
-       GROUP BY category`
-    );
 
     return res.json({
       success: true,

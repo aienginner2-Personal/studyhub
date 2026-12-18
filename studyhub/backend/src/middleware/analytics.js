@@ -14,12 +14,21 @@ function hashIp(ip) {
  * Express middleware to record page views
  */
 function trackPageView(req, res, next) {
-  // Ignore static assets, internal polling, and options preflights
+  // Ignore non-GET, range requests, media/PDF streams, metadata polling, and admin endpoints
+  const p = req.path || '';
   if (
     req.method !== 'GET' ||
-    req.path.startsWith('/uploads') ||
-    req.path.startsWith('/favicon') ||
-    req.path.includes('.')
+    req.headers.range ||
+    p.startsWith('/uploads') ||
+    p.startsWith('/favicon') ||
+    p.startsWith('/api/health') ||
+    p.startsWith('/api/admin') ||
+    p.endsWith('/preview') ||
+    p.endsWith('/download') ||
+    p.endsWith('/subjects') ||
+    p.endsWith('/academic-years') ||
+    p.endsWith('/stats') ||
+    p.includes('.')
   ) {
     return next();
   }
