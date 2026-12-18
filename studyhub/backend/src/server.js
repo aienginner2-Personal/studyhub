@@ -53,18 +53,20 @@ app.use(cors({
     return callback(new Error('CORS policy does not allow access from this origin.'));
   },
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-session-id']
+  methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-session-id', 'Range', 'If-Modified-Since', 'Cache-Control'],
+  exposedHeaders: ['Content-Length', 'Content-Range', 'Accept-Ranges', 'Content-Disposition']
 }));
 
 // Body Parsers
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Global Rate Limiting
+// Global Rate Limiting (skip high-frequency PDF byte-range chunk requests so multi-page PDF reading never triggers 429)
 const globalLimiter = rateLimit({
   windowMs: environment.rateLimitWindowMs,
   max: environment.rateLimitMax,
+  skip: (req) => /\/resources\/[^/]+\/(preview|download)$/.test(req.path || ''),
   message: { success: false, message: 'Too many requests from this IP, please try again later.' }
 });
 app.use('/api', globalLimiter);

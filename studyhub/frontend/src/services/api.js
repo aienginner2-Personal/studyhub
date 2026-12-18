@@ -137,24 +137,77 @@ export const api = {
     return `${API_BASE}/resources/${id}/download?token=${token || ''}`;
   },
 
-  async downloadResourceFile(id, filename = 'document.pdf') {
+  async downloadResourceFile(id, filename = 'document.pdf', onProgress = null) {
     const token = localStorage.getItem('studyhub_student_token');
     if (!token) {
       throw new Error('AUTH_REQUIRED');
     }
 
-    const res = await fetch(`${API_BASE}/resources/${id}/download`, {
-      headers: {
-        Authorization: `Bearer ${token}`
-      }
-    });
+    const url = `${API_BASE}/resources/${id}/download`;
+    const authHeader = { Authorization: `Bearer ${token}` };
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ message: 'Download failed' }));
-      throw new Error(err.message || 'Download failed');
+    // Probe size & byte-range support first so large PDFs download via 4 parallel streams (~4x faster on Render)
+    let totalSize = 0;
+    let supportsRanges = false;
+    try {
+      const headRes = await fetch(url, { method: 'HEAD', headers: authHeader });
+      if (!headRes.ok) {
+        const err = await headRes.json().catch(() => ({ message: 'Download failed' }));
+        throw new Error(err.message || 'Download failed');
+      }
+      totalSize = parseInt(headRes.headers.get('content-length') || '0', 10);
+      supportsRanges = headRes.headers.get('accept-ranges') === 'bytes';
+    } catch (headErr) {
+      if (headErr.message && headErr.message !== 'Failed to fetch') {
+        throw headErr;
+      }
     }
 
-    const blob = await res.blob();
+    let blob;
+    if (supportsRanges && totalSize > 512 * 1024) {
+      const chunkSize = 512 * 1024;
+      const chunks = [];
+      for (let start = 0; start < totalSize; start += chunkSize) {
+        chunks.push({ start, end: Math.min(start + chunkSize - 1, totalSize - 1), index: chunks.length });
+      }
+      const buffers = new Array(chunks.length);
+      let loadedBytes = 0;
+      let cursor = 0;
+      const concurrency = 4;
+
+      const worker = async () => {
+        while (cursor < chunks.length) {
+          const item = chunks[cursor++];
+          const chunkRes = await fetch(url, {
+            headers: {
+              ...authHeader,
+              Range: `bytes=${item.start}-${item.end}`
+            }
+          });
+          if (!chunkRes.ok && chunkRes.status !== 206) {
+            throw new Error(`Chunk download failed (HTTP ${chunkRes.status})`);
+          }
+          const buf = await chunkRes.arrayBuffer();
+          buffers[item.index] = buf;
+          loadedBytes += buf.byteLength;
+          if (typeof onProgress === 'function') {
+            onProgress(Math.min(100, Math.round((loadedBytes / totalSize) * 100)));
+          }
+        }
+      };
+
+      await Promise.all(Array.from({ length: Math.min(concurrency, chunks.length) }, worker));
+      blob = new Blob(buffers, { type: 'application/pdf' });
+    } else {
+      const res = await fetch(url, { headers: authHeader });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: 'Download failed' }));
+        throw new Error(err.message || 'Download failed');
+      }
+      blob = await res.blob();
+      if (typeof onProgress === 'function') onProgress(100);
+    }
+
     const downloadUrl = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = downloadUrl;

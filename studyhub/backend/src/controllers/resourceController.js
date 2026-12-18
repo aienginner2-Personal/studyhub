@@ -190,19 +190,21 @@ async function downloadResource(req, res) {
       });
     }
 
-    // Update counters asynchronously so file transfer starts immediately
-    setImmediate(async () => {
-      try {
-        await db.run('UPDATE resources SET downloads_count = downloads_count + 1 WHERE id = ?', [id]);
-        await recordEvent('pdf_download', {
-          userId: req.student ? req.student.user_id : 'auth_user',
-          resourceId: id,
-          req
-        });
-        cacheService.invalidatePrefix('resources:');
-        cacheService.invalidatePrefix('portal_stats');
-      } catch (e) {}
-    });
+    // Update counters asynchronously only for actual GET downloads (not HEAD/Range sub-chunks)
+    if (req.method !== 'HEAD' && !req.headers.range) {
+      setImmediate(async () => {
+        try {
+          await db.run('UPDATE resources SET downloads_count = downloads_count + 1 WHERE id = ?', [id]);
+          await recordEvent('pdf_download', {
+            userId: req.student ? req.student.user_id : 'auth_user',
+            resourceId: id,
+            req
+          });
+          cacheService.invalidatePrefix('resources:');
+          cacheService.invalidatePrefix('portal_stats');
+        } catch (e) {}
+      });
+    }
 
     return res.sendFile(path.resolve(physicalPath), {
       acceptRanges: true,
