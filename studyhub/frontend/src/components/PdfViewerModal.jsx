@@ -70,7 +70,7 @@ export default function PdfViewerModal({ resource, onClose }) {
 
         loadingTask = pdfjsLib.getDocument({
           url: previewUrl,
-          rangeChunkSize: 262144, // 256 KB progressive chunks
+          rangeChunkSize: 524288, // 512 KB progressive chunks for fewer round-trips
           disableAutoFetch: true, // Fetch ONLY pages currently viewed instead of whole 17 MB PDF
           disableStream: true,    // Force HTTP 206 Range streaming
           cMapUrl: `${PDFJS_CDN_BASE}/cmaps/`,

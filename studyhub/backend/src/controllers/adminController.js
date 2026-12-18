@@ -333,6 +333,7 @@ async function updateResource(req, res) {
     );
 
     cacheService.invalidatePrefix('resources:');
+    cacheService.invalidatePrefix('resource_meta:');
     cacheService.invalidatePrefix('portal_stats');
 
     return res.json({ success: true, message: 'Resource updated successfully.' });
@@ -378,6 +379,7 @@ async function replaceResourceFile(req, res) {
     // Delete old physical file
     storageService.deleteFile(resource.file_name);
     cacheService.invalidatePrefix('resources:');
+    cacheService.invalidatePrefix('resource_meta:');
 
     return res.json({
       success: true,
@@ -408,6 +410,7 @@ async function deleteResource(req, res) {
     } catch (e) {}
     await db.run('DELETE FROM resources WHERE id = ?', [id]);
     cacheService.invalidatePrefix('resources:');
+    cacheService.invalidatePrefix('resource_meta:');
     cacheService.invalidatePrefix('portal_stats');
 
     return res.json({ success: true, message: 'Resource deleted successfully.' });

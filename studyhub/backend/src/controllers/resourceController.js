@@ -162,13 +162,24 @@ async function ensurePhysicalFile(resource) {
   return restorePromise;
 }
 
+async function getCachedResourceMetadata(id) {
+  const key = `resource_meta:${id}`;
+  const cached = cacheService.get(key);
+  if (cached) return cached;
+  const resource = await db.get('SELECT * FROM resources WHERE id = ?', [id]);
+  if (resource) {
+    cacheService.set(key, resource, 5 * 60 * 1000);
+  }
+  return resource;
+}
+
 /**
  * Download Protected PDF File (COMPULSORY: Must be logged-in Student)
  */
 async function downloadResource(req, res) {
   try {
     const { id } = req.params;
-    const resource = await db.get('SELECT * FROM resources WHERE id = ?', [id]);
+    const resource = await getCachedResourceMetadata(id);
 
     if (!resource) {
       return res.status(404).json({ success: false, message: 'Resource not found.' });
@@ -225,7 +236,7 @@ async function downloadResource(req, res) {
 async function previewResource(req, res) {
   try {
     const { id } = req.params;
-    const resource = await db.get('SELECT * FROM resources WHERE id = ?', [id]);
+    const resource = await getCachedResourceMetadata(id);
 
     if (!resource) {
       return res.status(404).json({ success: false, message: 'Resource not found.' });
