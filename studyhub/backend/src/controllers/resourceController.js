@@ -2,11 +2,42 @@ const path = require('path');
 const fs = require('fs');
 const db = require('../config/db');
 const storageService = require('../services/storageService');
+const r2StorageService = require('../services/r2StorageService');
 const cacheService = require('../services/cacheService');
 const { recordEvent } = require('../middleware/analytics');
 
-// Deduplicates concurrent Neon -> disk PDF recoveries for the same resource
+// Deduplicates concurrent Neon -> disk PDF recoveries and lazy R2 migrations
 const inFlightRestores = new Map();
+const inFlightR2Migrations = new Set();
+
+function scheduleLazyR2Migration(resource, physicalPath) {
+  if (!r2StorageService.isR2Configured() || !resource || String(resource.file_path || '').startsWith('r2:')) {
+    return;
+  }
+  if (inFlightR2Migrations.has(resource.id)) return;
+  inFlightR2Migrations.add(resource.id);
+
+  setImmediate(async () => {
+    try {
+      if (!physicalPath || !fs.existsSync(physicalPath)) return;
+      const buffer = fs.readFileSync(physicalPath);
+      const objectKey = `pdfs/${resource.file_name}`;
+      await r2StorageService.uploadPdfBuffer(objectKey, buffer, resource.file_type || 'application/pdf');
+      const verified = await r2StorageService.objectExists(objectKey);
+      if (verified) {
+        await db.run('UPDATE resources SET file_path = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [`r2:${objectKey}`, resource.id]);
+        await db.run('DELETE FROM resource_files WHERE resource_id = ?', [resource.id]);
+        cacheService.invalidatePrefix(`resource_meta:${resource.id}`);
+        cacheService.invalidatePrefix('resources:');
+        console.log(`✅ Auto-migrated PDF to Cloudflare R2 CDN: ${objectKey}`);
+      }
+    } catch (err) {
+      console.warn(`⚠️ Lazy R2 migration notice for ${resource.id}:`, err.message);
+    } finally {
+      inFlightR2Migrations.delete(resource.id);
+    }
+  });
+}
 
 /**
  * Get all resources with search, year, department, category, and subject filters
@@ -189,18 +220,6 @@ async function downloadResource(req, res) {
       return res.status(403).json({ success: false, message: 'This resource is temporarily unavailable.' });
     }
 
-    const physicalPath = await ensurePhysicalFile(resource);
-
-    if (!physicalPath || !fs.existsSync(physicalPath)) {
-      if (resource.file_path && resource.file_path.startsWith('http')) {
-        return res.redirect(resource.file_path);
-      }
-      return res.status(404).json({
-        success: false,
-        message: 'The requested PDF file is not found on the server storage.'
-      });
-    }
-
     // Update counters asynchronously only for actual GET downloads (not HEAD/Range sub-chunks)
     if (req.method !== 'HEAD' && !req.headers.range) {
       setImmediate(async () => {
@@ -216,6 +235,32 @@ async function downloadResource(req, res) {
         } catch (e) {}
       });
     }
+
+    // Serve directly via Cloudflare R2 CDN if stored in R2
+    const r2Key = r2StorageService.extractR2Key(resource.file_path);
+    if (r2Key && r2StorageService.isR2Configured()) {
+      await r2StorageService.ensureCorsConfigured();
+      const r2Url = r2StorageService.getPresignedGetUrl(r2Key, {
+        inline: false,
+        fileName: `${resource.title || 'study-material'}.pdf`
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.redirect(302, r2Url);
+    }
+
+    const physicalPath = await ensurePhysicalFile(resource);
+
+    if (!physicalPath || !fs.existsSync(physicalPath)) {
+      if (resource.file_path && resource.file_path.startsWith('http')) {
+        return res.redirect(resource.file_path);
+      }
+      return res.status(404).json({
+        success: false,
+        message: 'The requested PDF file is not found on the server storage.'
+      });
+    }
+
+    scheduleLazyR2Migration(resource, physicalPath);
 
     return res.sendFile(path.resolve(physicalPath), {
       acceptRanges: true,
@@ -242,6 +287,18 @@ async function previewResource(req, res) {
       return res.status(404).json({ success: false, message: 'Resource not found.' });
     }
 
+    // Serve directly via Cloudflare R2 CDN if stored in R2
+    const r2Key = r2StorageService.extractR2Key(resource.file_path);
+    if (r2Key && r2StorageService.isR2Configured()) {
+      await r2StorageService.ensureCorsConfigured();
+      const r2Url = r2StorageService.getPresignedGetUrl(r2Key, {
+        inline: true,
+        fileName: `${resource.title || 'document'}.pdf`
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.redirect(302, r2Url);
+    }
+
     const physicalPath = await ensurePhysicalFile(resource);
     if (!physicalPath || !fs.existsSync(physicalPath)) {
       if (resource.file_path && resource.file_path.startsWith('http')) {
@@ -249,6 +306,8 @@ async function previewResource(req, res) {
       }
       return res.status(404).json({ success: false, message: 'PDF document not found on server.' });
     }
+
+    scheduleLazyR2Migration(resource, physicalPath);
 
     res.removeHeader('X-Frame-Options');
     return res.sendFile(path.resolve(physicalPath), {

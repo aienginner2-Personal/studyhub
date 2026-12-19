@@ -3,6 +3,7 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const storageService = require('../services/storageService');
+const r2StorageService = require('../services/r2StorageService');
 const cacheService = require('../services/cacheService');
 const { appendFeedbackToGoogleSheet, syncAllPendingFeedback } = require('../services/googleSheetsService');
 
@@ -163,20 +164,31 @@ function getPersistentDbError() {
 }
 
 /**
- * Atomically store uploaded PDF binary inside resource_files table.
+ * Atomically store uploaded PDF in Cloudflare R2 (when configured) or fallback to Neon resource_files.
+ * Returns the stored file_path value ('r2:pdfs/...' or local filename).
  */
-async function persistPdfBinaryToDatabase(resourceId, file, fileSizeFormatted) {
+async function persistPdfBinary(resourceId, file, fileSizeFormatted) {
   if (!file || !file.path || !fs.existsSync(file.path)) {
-    throw new Error('Uploaded PDF file missing on server disk before database save.');
+    throw new Error('Uploaded PDF file missing on server disk before storage save.');
   }
   const fileBuffer = fs.readFileSync(file.path);
+
+  if (r2StorageService.isR2Configured()) {
+    const objectKey = `pdfs/${file.filename}`;
+    await r2StorageService.uploadPdfBuffer(objectKey, fileBuffer, file.mimetype || 'application/pdf');
+    await db.run('DELETE FROM resource_files WHERE resource_id = ?', [resourceId]);
+    console.log(`✅ PDF permanently stored in Cloudflare R2: ${objectKey} (${fileSizeFormatted})`);
+    return `r2:${objectKey}`;
+  }
+
   await db.run('DELETE FROM resource_files WHERE resource_id = ?', [resourceId]);
   await db.run(
     `INSERT INTO resource_files (resource_id, file_name, file_data, file_size, mime_type)
      VALUES (?, ?, ?, ?, ?)`,
     [resourceId, file.filename, fileBuffer, fileSizeFormatted, file.mimetype || 'application/pdf']
   );
-  console.log(`✅ PDF binary permanently stored in database for: ${resourceId} (${fileSizeFormatted})`);
+  console.log(`✅ PDF binary permanently stored in Neon database for: ${resourceId} (${fileSizeFormatted})`);
+  return file.filename;
 }
 
 /**
@@ -256,13 +268,16 @@ async function createResource(req, res) {
       ]
     );
 
-    // Persist file into database atomically; rollback metadata if binary storage fails
+    // Persist file to Cloudflare R2 (or Neon DB) atomically; rollback metadata if storage fails
     try {
-      await persistPdfBinaryToDatabase(resourceId, req.file, fileSizeFormatted);
+      const storedPath = await persistPdfBinary(resourceId, req.file, fileSizeFormatted);
+      if (storedPath !== fileName) {
+        await db.run('UPDATE resources SET file_path = ? WHERE id = ?', [storedPath, resourceId]);
+      }
     } catch (saveErr) {
       try { await db.run('DELETE FROM resources WHERE id = ?', [resourceId]); } catch (e) {}
       storageService.deleteFile(fileName);
-      throw new Error(`Failed to store PDF binary in persistent database: ${saveErr.message}`);
+      throw new Error(`Failed to store PDF in cloud storage: ${saveErr.message}`);
     }
 
     cacheService.invalidatePrefix('resources:');
@@ -366,18 +381,22 @@ async function replaceResourceFile(req, res) {
     const newFileName = req.file.filename;
     const newFileSize = storageService.formatBytes(req.file.size);
 
-    // Persist new binary to database first; only swap metadata & delete old file once durable
-    await persistPdfBinaryToDatabase(id, req.file, newFileSize);
+    // Persist new binary first; only swap metadata & delete old file once durable
+    const storedPath = await persistPdfBinary(id, req.file, newFileSize);
 
     await db.run(
       `UPDATE resources 
        SET file_name = ?, file_path = ?, file_size = ?, updated_at = CURRENT_TIMESTAMP 
        WHERE id = ?`,
-      [newFileName, newFileName, newFileSize, id]
+      [newFileName, storedPath, newFileSize, id]
     );
 
-    // Delete old physical file
+    // Delete old physical file & old R2 object if applicable
     storageService.deleteFile(resource.file_name);
+    const oldR2Key = r2StorageService.extractR2Key(resource.file_path);
+    if (oldR2Key && oldR2Key !== `pdfs/${newFileName}`) {
+      await r2StorageService.deletePdfObject(oldR2Key);
+    }
     cacheService.invalidatePrefix('resources:');
     cacheService.invalidatePrefix('resource_meta:');
 
@@ -401,8 +420,12 @@ async function deleteResource(req, res) {
       return res.status(404).json({ success: false, message: 'Resource not found.' });
     }
 
-    // Remove file from disk
+    // Remove file from disk and Cloudflare R2 (if stored in R2)
     storageService.deleteFile(resource.file_name);
+    const r2Key = r2StorageService.extractR2Key(resource.file_path);
+    if (r2Key) {
+      await r2StorageService.deletePdfObject(r2Key);
+    }
 
     // Delete from DB and persistent file storage
     try {
@@ -707,6 +730,103 @@ async function updateAdminProfile(req, res) {
   }
 }
 
+/**
+ * Get Cloud Storage Status (Cloudflare R2 vs Neon DB BYTEA)
+ */
+async function getStorageStatus(req, res) {
+  try {
+    const r2Configured = r2StorageService.isR2Configured();
+    const resources = await db.all('SELECT id, file_path, file_size FROM resources');
+    const r2MigratedCount = resources.filter(r => String(r.file_path || '').startsWith('r2:')).length;
+    const neonPendingCount = resources.length - r2MigratedCount;
+
+    return res.json({
+      success: true,
+      storage: {
+        provider: r2Configured ? 'cloudflare_r2' : 'neon_db',
+        r2Configured,
+        publicUrlEnabled: Boolean(process.env.R2_PUBLIC_URL),
+        bucketName: r2Configured ? (process.env.R2_BUCKET_NAME || 'studyhub-pdfs') : null,
+        totalResources: resources.length,
+        r2MigratedCount,
+        neonPendingCount
+      }
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to check storage status: ' + error.message });
+  }
+}
+
+/**
+ * Migrate all PDFs currently stored in Neon resource_files to Cloudflare R2
+ */
+async function migrateNeonToR2(req, res) {
+  try {
+    if (!r2StorageService.isR2Configured()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Cloudflare R2 credentials are not configured in Render Environment Variables.'
+      });
+    }
+
+    await r2StorageService.ensureCorsConfigured();
+    const pendingResources = await db.all(
+      "SELECT id, file_name, file_path, file_type FROM resources WHERE file_path NOT LIKE 'r2:%'"
+    );
+
+    let migrated = 0;
+    const failed = [];
+
+    for (const item of pendingResources) {
+      try {
+        const fileRow = await db.get('SELECT file_data FROM resource_files WHERE resource_id = ?', [item.id]);
+        let buffer = null;
+
+        if (fileRow && fileRow.file_data) {
+          buffer = Buffer.isBuffer(fileRow.file_data) ? fileRow.file_data : Buffer.from(fileRow.file_data);
+        } else {
+          const localPath = storageService.getFilePath(item.file_name);
+          if (fs.existsSync(localPath)) {
+            buffer = fs.readFileSync(localPath);
+          }
+        }
+
+        if (!buffer) {
+          failed.push({ id: item.id, reason: 'Binary data missing in Neon and local disk.' });
+          continue;
+        }
+
+        const objectKey = `pdfs/${item.file_name}`;
+        await r2StorageService.uploadPdfBuffer(objectKey, buffer, item.file_type || 'application/pdf');
+        const verified = await r2StorageService.objectExists(objectKey);
+        if (!verified) {
+          throw new Error('Uploaded object verification failed on R2.');
+        }
+
+        await db.run('UPDATE resources SET file_path = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [`r2:${objectKey}`, item.id]);
+        await db.run('DELETE FROM resource_files WHERE resource_id = ?', [item.id]);
+        migrated++;
+      } catch (itemErr) {
+        failed.push({ id: item.id, reason: itemErr.message });
+      }
+    }
+
+    cacheService.invalidatePrefix('resources:');
+    cacheService.invalidatePrefix('resource_meta:');
+
+    return res.json({
+      success: true,
+      message: `Migrated ${migrated} of ${pendingResources.length} PDFs to Cloudflare R2.`,
+      migrated,
+      totalPending: pendingResources.length,
+      failed
+    });
+  } catch (error) {
+    console.error('R2 migration error:', error);
+    return res.status(500).json({ success: false, message: 'Migration failed: ' + error.message });
+  }
+}
+
 module.exports = {
   getDashboardOverview,
   getStudentsList,
@@ -724,5 +844,7 @@ module.exports = {
   exportFeedbackCsv,
   getDetailedAnalytics,
   changeAdminPassword,
-  updateAdminProfile
+  updateAdminProfile,
+  getStorageStatus,
+  migrateNeonToR2
 };

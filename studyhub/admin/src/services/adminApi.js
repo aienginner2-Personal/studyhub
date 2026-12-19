@@ -210,5 +210,20 @@ export const adminApi = {
   async getHealth() {
     const res = await fetch(`${API_BASE}/health`);
     return handleResponse(res);
+  },
+
+  async getStorageStatus() {
+    const res = await fetch(`${API_BASE}/admin/storage/status`, {
+      headers: getAdminHeaders()
+    });
+    return handleResponse(res);
+  },
+
+  async migrateNeonToR2() {
+    const res = await fetch(`${API_BASE}/admin/storage/migrate-r2`, {
+      method: 'POST',
+      headers: getAdminHeaders()
+    });
+    return handleResponse(res);
   }
 };

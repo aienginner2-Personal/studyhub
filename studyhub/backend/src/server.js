@@ -5,6 +5,7 @@ const rateLimit = require('express-rate-limit');
 const path = require('path');
 const environment = require('./config/environment');
 const { initDatabase, getDatabaseStatus } = require('./config/db');
+const r2StorageService = require('./services/r2StorageService');
 const { trackPageView } = require('./middleware/analytics');
 
 // Import Routes
@@ -87,6 +88,7 @@ app.use(trackPageView);
 // API Health Check (reports REAL active database connection state)
 app.get('/api/health', (req, res) => {
   const dbStatus = getDatabaseStatus();
+  const r2Configured = r2StorageService.isR2Configured();
   res.json({
     status: 'healthy',
     platform: 'StudyHub B.Tech Platform',
@@ -94,7 +96,9 @@ app.get('/api/health', (req, res) => {
     database: dbStatus.activeDatabase,
     persistent: dbStatus.persistent,
     postgresConfigured: dbStatus.postgresConfigured,
-    lastPgError: dbStatus.lastPgError
+    lastPgError: dbStatus.lastPgError,
+    r2Configured,
+    storageProvider: r2Configured ? 'cloudflare_r2' : 'neon_db'
   });
 });
 
@@ -120,6 +124,9 @@ app.use((err, req, res, next) => {
 async function startServer() {
   try {
     await initDatabase();
+    if (r2StorageService.isR2Configured()) {
+      r2StorageService.ensureCorsConfigured().catch(() => {});
+    }
     
     app.listen(environment.port, () => {
       console.log('========================================================');

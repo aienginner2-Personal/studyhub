@@ -38,4 +38,8 @@ router.get('/analytics', adminController.getDetailedAnalytics);
 router.post('/change-password', adminController.changeAdminPassword);
 router.put('/profile', adminController.updateAdminProfile);
 
+// 8. Cloud Storage Status & Neon -> Cloudflare R2 Migration
+router.get('/storage/status', adminController.getStorageStatus);
+router.post('/storage/migrate-r2', adminController.migrateNeonToR2);
+
 module.exports = router;

@@ -32,6 +32,12 @@ const environment = {
   supabaseUrl: process.env.SUPABASE_URL || '',
   supabaseKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
   supabaseBucket: process.env.SUPABASE_BUCKET || 'studyhub-pdfs',
+
+  r2AccountId: (process.env.R2_ACCOUNT_ID || '').trim(),
+  r2AccessKeyId: (process.env.R2_ACCESS_KEY_ID || '').trim(),
+  r2SecretAccessKey: (process.env.R2_SECRET_ACCESS_KEY || '').trim(),
+  r2BucketName: (process.env.R2_BUCKET_NAME || 'studyhub-pdfs').trim(),
+  r2PublicUrl: (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, ''),
   
   googleServiceAccountEmail: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || '',
   googlePrivateKey: process.env.GOOGLE_PRIVATE_KEY ? process.env.GOOGLE_PRIVATE_KEY.replace(/\\n/g, '\n') : '',
