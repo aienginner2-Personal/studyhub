@@ -11,12 +11,17 @@ import ResourcesPage from './pages/ResourcesPage';
 import PyqsPage from './pages/PyqsPage';
 import FeedbackPage from './pages/FeedbackPage';
 import AboutPage from './pages/AboutPage';
+import StudentLoginPage from './pages/StudentLoginPage';
 
 export default function App() {
   // Read initial page from URL query e.g. /?page=resources
   const [currentPage, setCurrentPage] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('page') || 'home';
+  });
+  const [loginTab, setLoginTab] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('tab') || 'login';
   });
 
   // PDF Preview State
@@ -28,15 +33,24 @@ export default function App() {
     const handlePopState = () => {
       const params = new URLSearchParams(window.location.search);
       setCurrentPage(params.get('page') || 'home');
+      setLoginTab(params.get('tab') || 'login');
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const navigateTo = (pageId) => {
+  const navigateTo = (pageId, extraParams = {}) => {
     setCurrentPage(pageId);
+    if (extraParams.tab) {
+      setLoginTab(extraParams.tab);
+    }
     const url = new URL(window.location.href);
     url.searchParams.set('page', pageId);
+    if (extraParams.tab) {
+      url.searchParams.set('tab', extraParams.tab);
+    } else {
+      url.searchParams.delete('tab');
+    }
     window.history.pushState({}, '', url);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -70,6 +84,9 @@ export default function App() {
         )}
         {currentPage === 'about' && (
           <AboutPage />
+        )}
+        {currentPage === 'login' && (
+          <StudentLoginPage initialTab={loginTab} onNavigate={navigateTo} />
         )}
       </main>
 

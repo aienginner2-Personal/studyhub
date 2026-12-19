@@ -78,18 +78,24 @@ export default function Navbar({ currentPage, onNavigate }) {
           <div className="hidden md:flex items-center gap-3">
             {isAuthenticated ? (
               <div className="flex items-center gap-3 pl-2 border-l border-[#CBD5CE]/60">
-                <div className="text-right">
-                  <div className="text-sm font-semibold text-forest leading-tight">
-                    {student.full_name}
+                <button
+                  onClick={() => onNavigate && onNavigate('login')}
+                  className="flex items-center gap-3 text-right hover:opacity-85 transition-opacity"
+                  title="View Student Account"
+                >
+                  <div>
+                    <div className="text-sm font-semibold text-forest leading-tight">
+                      {student.full_name}
+                    </div>
+                    <div className="text-xs text-forest/60 font-mono">
+                      {student.user_id} • {student.department === 'aiml' ? 'CSE (AI/ML)' : 'CSE Core'}
+                    </div>
                   </div>
-                  <div className="text-xs text-forest/60 font-mono">
-                    {student.user_id} • {student.department === 'aiml' ? 'CSE (AI/ML)' : 'CSE Core'}
-                  </div>
-                </div>
 
-                <div className="w-10 h-10 rounded-full bg-palesage border border-sage/30 flex items-center justify-center text-sage font-bold text-sm shadow-inner">
-                  {student.full_name ? student.full_name.charAt(0).toUpperCase() : 'S'}
-                </div>
+                  <div className="w-10 h-10 rounded-full bg-palesage border border-sage/30 flex items-center justify-center text-sage font-bold text-sm shadow-inner">
+                    {student.full_name ? student.full_name.charAt(0).toUpperCase() : 'S'}
+                  </div>
+                </button>
 
                 <button
                   onClick={logout}
@@ -102,13 +108,17 @@ export default function Navbar({ currentPage, onNavigate }) {
             ) : (
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => openAuthModal('login')}
-                  className="px-4 py-2 text-sm font-medium text-forest hover:text-sage hover:bg-palesage/60 rounded-lg transition-colors"
+                  onClick={() => (onNavigate ? onNavigate('login', { tab: 'login' }) : openAuthModal('login'))}
+                  className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
+                    currentPage === 'login'
+                      ? 'bg-palesage text-sage font-semibold'
+                      : 'text-forest hover:text-sage hover:bg-palesage/60'
+                  }`}
                 >
                   Student Login
                 </button>
                 <button
-                  onClick={() => openAuthModal('register')}
+                  onClick={() => (onNavigate ? onNavigate('login', { tab: 'register' }) : openAuthModal('register'))}
                   className="px-4 py-2 text-sm font-semibold text-alabaster bg-sage hover:bg-sage-dark rounded-lg shadow-sm hover:shadow transition-all duration-150 flex items-center gap-1.5"
                 >
                   <User className="w-4 h-4" />
@@ -120,12 +130,20 @@ export default function Navbar({ currentPage, onNavigate }) {
 
           {/* Mobile Menu Button */}
           <div className="flex items-center md:hidden gap-2">
-            {!isAuthenticated && (
+            {!isAuthenticated ? (
               <button
-                onClick={() => openAuthModal('login')}
+                onClick={() => (onNavigate ? onNavigate('login', { tab: 'login' }) : openAuthModal('login'))}
                 className="px-3 py-1.5 text-xs font-semibold bg-sage text-alabaster rounded-md"
               >
                 Login
+              </button>
+            ) : (
+              <button
+                onClick={() => onNavigate && onNavigate('login')}
+                className="w-8 h-8 rounded-full bg-palesage border border-sage/30 flex items-center justify-center text-sage font-bold text-xs"
+                title="Student Account"
+              >
+                {student.full_name ? student.full_name.charAt(0).toUpperCase() : 'S'}
               </button>
             )}
             <button
@@ -160,10 +178,16 @@ export default function Navbar({ currentPage, onNavigate }) {
 
           {isAuthenticated ? (
             <div className="pt-4 border-t border-[#CBD5CE]/40 flex items-center justify-between">
-              <div>
+              <button
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  if (onNavigate) onNavigate('login');
+                }}
+                className="text-left"
+              >
                 <p className="font-semibold text-forest text-sm">{student.full_name}</p>
                 <p className="text-xs text-forest/60 font-mono">{student.user_id} ({student.department})</p>
-              </div>
+              </button>
               <button
                 onClick={() => {
                   logout();
@@ -179,7 +203,8 @@ export default function Navbar({ currentPage, onNavigate }) {
               <button
                 onClick={() => {
                   setIsMobileMenuOpen(false);
-                  openAuthModal('login');
+                  if (onNavigate) onNavigate('login', { tab: 'login' });
+                  else openAuthModal('login');
                 }}
                 className="w-full py-2 text-sm text-center font-medium bg-palesage rounded-lg text-forest"
               >
@@ -188,7 +213,8 @@ export default function Navbar({ currentPage, onNavigate }) {
               <button
                 onClick={() => {
                   setIsMobileMenuOpen(false);
-                  openAuthModal('register');
+                  if (onNavigate) onNavigate('login', { tab: 'register' });
+                  else openAuthModal('register');
                 }}
                 className="w-full py-2 text-sm text-center font-semibold bg-sage text-alabaster rounded-lg"
               >
