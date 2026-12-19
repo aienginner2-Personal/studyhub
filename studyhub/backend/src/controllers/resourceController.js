@@ -2,39 +2,38 @@ const path = require('path');
 const fs = require('fs');
 const db = require('../config/db');
 const storageService = require('../services/storageService');
-const r2StorageService = require('../services/r2StorageService');
+const cloudStorageService = require('../services/cloudStorageService');
 const cacheService = require('../services/cacheService');
 const { recordEvent } = require('../middleware/analytics');
 
-// Deduplicates concurrent Neon -> disk PDF recoveries and lazy R2 migrations
+// Deduplicates concurrent Neon -> disk PDF recoveries and lazy cloud migrations
 const inFlightRestores = new Map();
-const inFlightR2Migrations = new Set();
+const inFlightCloudMigrations = new Set();
 
-function scheduleLazyR2Migration(resource, physicalPath) {
-  if (!r2StorageService.isR2Configured() || !resource || String(resource.file_path || '').startsWith('r2:')) {
+function scheduleLazyCloudMigration(resource, physicalPath) {
+  if (!cloudStorageService.isCloudStorageConfigured() || !resource || cloudStorageService.isCloudPath(resource.file_path)) {
     return;
   }
-  if (inFlightR2Migrations.has(resource.id)) return;
-  inFlightR2Migrations.add(resource.id);
+  if (inFlightCloudMigrations.has(resource.id)) return;
+  inFlightCloudMigrations.add(resource.id);
 
   setImmediate(async () => {
     try {
       if (!physicalPath || !fs.existsSync(physicalPath)) return;
       const buffer = fs.readFileSync(physicalPath);
-      const objectKey = `pdfs/${resource.file_name}`;
-      await r2StorageService.uploadPdfBuffer(objectKey, buffer, resource.file_type || 'application/pdf');
-      const verified = await r2StorageService.objectExists(objectKey);
+      const storedPath = await cloudStorageService.uploadPdf(resource.file_name, buffer, resource.file_type || 'application/pdf');
+      const verified = await cloudStorageService.verifyStoredObject(storedPath);
       if (verified) {
-        await db.run('UPDATE resources SET file_path = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [`r2:${objectKey}`, resource.id]);
+        await db.run('UPDATE resources SET file_path = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [storedPath, resource.id]);
         await db.run('DELETE FROM resource_files WHERE resource_id = ?', [resource.id]);
         cacheService.invalidatePrefix(`resource_meta:${resource.id}`);
         cacheService.invalidatePrefix('resources:');
-        console.log(`✅ Auto-migrated PDF to Cloudflare R2 CDN: ${objectKey}`);
+        console.log(`✅ Auto-migrated PDF to ${cloudStorageService.getProviderLabel()}: ${storedPath}`);
       }
     } catch (err) {
-      console.warn(`⚠️ Lazy R2 migration notice for ${resource.id}:`, err.message);
+      console.warn(`⚠️ Lazy cloud migration notice for ${resource.id}:`, err.message);
     } finally {
-      inFlightR2Migrations.delete(resource.id);
+      inFlightCloudMigrations.delete(resource.id);
     }
   });
 }
@@ -236,16 +235,16 @@ async function downloadResource(req, res) {
       });
     }
 
-    // Serve directly via Cloudflare R2 CDN if stored in R2
-    const r2Key = r2StorageService.extractR2Key(resource.file_path);
-    if (r2Key && r2StorageService.isR2Configured()) {
-      await r2StorageService.ensureCorsConfigured();
-      const r2Url = r2StorageService.getPresignedGetUrl(r2Key, {
+    // Serve directly via Cloud CDN (Vercel Blob / R2 / Supabase) if stored in cloud
+    if (cloudStorageService.isCloudPath(resource.file_path)) {
+      const directUrl = await cloudStorageService.getDirectDeliveryUrl(resource.file_path, {
         inline: false,
         fileName: `${resource.title || 'study-material'}.pdf`
       });
-      res.setHeader('Cache-Control', 'no-store');
-      return res.redirect(302, r2Url);
+      if (directUrl) {
+        res.setHeader('Cache-Control', 'no-store');
+        return res.redirect(302, directUrl);
+      }
     }
 
     const physicalPath = await ensurePhysicalFile(resource);
@@ -260,7 +259,7 @@ async function downloadResource(req, res) {
       });
     }
 
-    scheduleLazyR2Migration(resource, physicalPath);
+    scheduleLazyCloudMigration(resource, physicalPath);
 
     return res.sendFile(path.resolve(physicalPath), {
       acceptRanges: true,
@@ -287,16 +286,16 @@ async function previewResource(req, res) {
       return res.status(404).json({ success: false, message: 'Resource not found.' });
     }
 
-    // Serve directly via Cloudflare R2 CDN if stored in R2
-    const r2Key = r2StorageService.extractR2Key(resource.file_path);
-    if (r2Key && r2StorageService.isR2Configured()) {
-      await r2StorageService.ensureCorsConfigured();
-      const r2Url = r2StorageService.getPresignedGetUrl(r2Key, {
+    // Serve directly via Cloud CDN (Vercel Blob / R2 / Supabase) if stored in cloud
+    if (cloudStorageService.isCloudPath(resource.file_path)) {
+      const directUrl = await cloudStorageService.getDirectDeliveryUrl(resource.file_path, {
         inline: true,
         fileName: `${resource.title || 'document'}.pdf`
       });
-      res.setHeader('Cache-Control', 'no-store');
-      return res.redirect(302, r2Url);
+      if (directUrl) {
+        res.setHeader('Cache-Control', 'no-store');
+        return res.redirect(302, directUrl);
+      }
     }
 
     const physicalPath = await ensurePhysicalFile(resource);
@@ -307,7 +306,7 @@ async function previewResource(req, res) {
       return res.status(404).json({ success: false, message: 'PDF document not found on server.' });
     }
 
-    scheduleLazyR2Migration(resource, physicalPath);
+    scheduleLazyCloudMigration(resource, physicalPath);
 
     res.removeHeader('X-Frame-Options');
     return res.sendFile(path.resolve(physicalPath), {

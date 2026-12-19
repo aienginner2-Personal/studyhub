@@ -29,9 +29,11 @@ const environment = {
   localStorageDir: path.resolve(__dirname, '../../../storage/uploads/pdfs'),
   maxFileSizeMb: parseInt(process.env.MAX_FILE_SIZE_MB, 10) || 50,
   
-  supabaseUrl: process.env.SUPABASE_URL || '',
-  supabaseKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
-  supabaseBucket: process.env.SUPABASE_BUCKET || 'studyhub-pdfs',
+  supabaseUrl: (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, ''),
+  supabaseKey: (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim(),
+  supabaseBucket: (process.env.SUPABASE_BUCKET || 'studyhub-pdfs').trim(),
+
+  blobReadWriteToken: (process.env.BLOB_READ_WRITE_TOKEN || '').trim(),
 
   r2AccountId: (process.env.R2_ACCOUNT_ID || '').trim(),
   r2AccessKeyId: (process.env.R2_ACCESS_KEY_ID || '').trim(),

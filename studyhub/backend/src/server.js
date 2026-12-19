@@ -5,6 +5,7 @@ const rateLimit = require('express-rate-limit');
 const path = require('path');
 const environment = require('./config/environment');
 const { initDatabase, getDatabaseStatus } = require('./config/db');
+const cloudStorageService = require('./services/cloudStorageService');
 const r2StorageService = require('./services/r2StorageService');
 const { trackPageView } = require('./middleware/analytics');
 
@@ -88,7 +89,7 @@ app.use(trackPageView);
 // API Health Check (reports REAL active database connection state)
 app.get('/api/health', (req, res) => {
   const dbStatus = getDatabaseStatus();
-  const r2Configured = r2StorageService.isR2Configured();
+  const storageProvider = cloudStorageService.getActiveProvider();
   res.json({
     status: 'healthy',
     platform: 'StudyHub B.Tech Platform',
@@ -97,8 +98,9 @@ app.get('/api/health', (req, res) => {
     persistent: dbStatus.persistent,
     postgresConfigured: dbStatus.postgresConfigured,
     lastPgError: dbStatus.lastPgError,
-    r2Configured,
-    storageProvider: r2Configured ? 'cloudflare_r2' : 'neon_db'
+    cloudStorageConfigured: cloudStorageService.isCloudStorageConfigured(),
+    storageProvider,
+    storageLabel: cloudStorageService.getProviderLabel(storageProvider)
   });
 });
 

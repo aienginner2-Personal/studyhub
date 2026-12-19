@@ -236,40 +236,40 @@ export default function ResourceManagementPage() {
         </button>
       </div>
 
-      {/* Cloud Storage (R2 CDN vs Neon DB) Status Banner */}
+      {/* Cloud Storage (Vercel Blob / R2 / Supabase vs Neon DB) Status Banner */}
       {storageInfo && (
         <div className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-          storageInfo.r2Configured
+          storageInfo.cloudConfigured
             ? 'bg-palesage/60 border-sage/30'
             : 'bg-white border-[#CBD5CE]/70'
         }`}>
           <div className="flex items-start gap-3">
             <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-              storageInfo.r2Configured ? 'bg-sage/15 text-sage' : 'bg-terracotta/10 text-terracotta'
+              storageInfo.cloudConfigured ? 'bg-sage/15 text-sage' : 'bg-terracotta/10 text-terracotta'
             }`}>
               <HardDrive className="w-4 h-4" />
             </div>
             <div className="text-xs space-y-0.5">
               <p className="font-bold text-forest">
-                {storageInfo.r2Configured
-                  ? `Cloudflare R2 Fast CDN Active (${storageInfo.bucketName})`
-                  : 'PDF Storage: Neon PostgreSQL (Add Cloudflare R2 keys in Render for 1-2s CDN speed & 10 GB free space)'}
+                {storageInfo.cloudConfigured
+                  ? `Fast Cloud CDN Active: ${storageInfo.providerLabel || storageInfo.provider}`
+                  : 'PDF Storage: Neon PostgreSQL (Add BLOB_READ_WRITE_TOKEN from Vercel Blob in Render for 1-2s CDN speed — No Card Required!)'}
               </p>
               <p className="text-forest/70">
-                {storageInfo.r2MigratedCount} on Cloudflare R2 • {storageInfo.neonPendingCount} in Neon DB
+                {storageInfo.cloudMigratedCount ?? storageInfo.r2MigratedCount ?? 0} on Cloud CDN • {storageInfo.neonPendingCount ?? 0} in Neon DB
                 {migrationMsg ? ` — ${migrationMsg}` : ''}
               </p>
             </div>
           </div>
 
-          {storageInfo.r2Configured && storageInfo.neonPendingCount > 0 && (
+          {storageInfo.cloudConfigured && storageInfo.neonPendingCount > 0 && (
             <button
               onClick={handleMigrateToR2}
               disabled={migrating}
               className="px-3.5 py-2 rounded-xl bg-sage hover:bg-sage-dark disabled:opacity-60 text-alabaster text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${migrating ? 'animate-spin' : ''}`} />
-              {migrating ? 'Migrating PDFs...' : `Migrate ${storageInfo.neonPendingCount} PDFs to R2`}
+              {migrating ? 'Migrating PDFs...' : `Migrate ${storageInfo.neonPendingCount} PDFs to Cloud CDN`}
             </button>
           )}
         </div>
