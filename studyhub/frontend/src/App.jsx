@@ -105,6 +105,7 @@ export default function App() {
             <StudentDashboardPage
               onSelectResource={(res) => setPreviewResource(res)}
               onOpenSummary={(res) => setSummaryResource(res)}
+              onOpenQuiz={(res) => setQuizResource(res)}
               onNavigate={navigateTo}
             />
           ) : (

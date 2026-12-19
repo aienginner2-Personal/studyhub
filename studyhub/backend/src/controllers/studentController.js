@@ -157,7 +157,7 @@ async function getStudentDashboard(req, res) {
     const today = getIstDateString(0);
     const yesterday = getIstDateString(-1);
 
-    const [student, statsRow, accessedResources, catalogResources, catalogSubjects] = await Promise.all([
+    const [student, statsRow, accessedResources, catalogResources, catalogSubjects, quizAttempts, summaryReadRow] = await Promise.all([
       db.get(
         `SELECT id, full_name, registration_number, user_id, department, year,
                 account_status, login_count, last_login_at, created_at
@@ -206,7 +206,35 @@ async function getStudentDashboard(req, res) {
         `SELECT id, name, code, year, semester, department
          FROM subjects
          ORDER BY year ASC, semester ASC, name ASC`
-      )
+      ),
+      db.all(
+        `SELECT
+           qa.id,
+           qa.quiz_id,
+           qa.resource_id,
+           qa.subject_code,
+           qa.subject_name,
+           qa.unit_number,
+           qa.score,
+           qa.total_questions,
+           qa.accuracy_percent,
+           qa.points_awarded,
+           qa.completed_at,
+           q.title AS quiz_title,
+           r.title AS resource_title,
+           r.year,
+           r.semester
+         FROM student_quiz_attempts qa
+         LEFT JOIN resource_quizzes q ON q.id = qa.quiz_id
+         LEFT JOIN resources r ON r.id = qa.resource_id
+         WHERE qa.student_id = ?
+         ORDER BY qa.completed_at DESC`,
+        [studentId]
+      ).catch(() => []),
+      db.get(
+        'SELECT COUNT(*) as count FROM student_summary_reads WHERE student_id = ?',
+        [studentId]
+      ).catch(() => ({ count: 0 }))
     ]);
 
     if (!student) {
@@ -221,6 +249,104 @@ async function getStudentDashboard(req, res) {
     const effectiveStreak = (statsRow?.last_study_date === today || statsRow?.last_study_date === yesterday)
       ? (Number(statsRow?.current_streak) || 0)
       : 0;
+    const summariesReadCount = Number(summaryReadRow?.count) || 0;
+
+    // Group quiz attempts by resource/quiz for unit-wise progress cards
+    const quizBestMap = new Map();
+    for (const att of quizAttempts) {
+      const key = att.resource_id || String(att.quiz_id);
+      const existing = quizBestMap.get(key);
+      if (!existing) {
+        quizBestMap.set(key, {
+          quiz_id: att.quiz_id,
+          resource_id: att.resource_id,
+          id: att.resource_id,
+          title: att.quiz_title || att.resource_title || 'Unit Quiz',
+          resource_title: att.resource_title || att.quiz_title || '',
+          subject_code: att.subject_code || '',
+          subject_name: att.subject_name || '',
+          unit_number: att.unit_number || null,
+          year: att.year || student.year,
+          semester: att.semester || 1,
+          bestScore: Number(att.score) || 0,
+          totalQuestions: Number(att.total_questions) || 0,
+          bestAccuracy: Number(att.accuracy_percent) || 0,
+          totalXpEarned: Number(att.points_awarded) || 0,
+          attemptsCount: 1,
+          lastAttemptedAt: att.completed_at
+        });
+      } else {
+        existing.attemptsCount += 1;
+        existing.totalXpEarned += Number(att.points_awarded) || 0;
+        if ((Number(att.score) || 0) > existing.bestScore) {
+          existing.bestScore = Number(att.score) || 0;
+          existing.totalQuestions = Number(att.total_questions) || existing.totalQuestions;
+          existing.bestAccuracy = Number(att.accuracy_percent) || 0;
+        }
+      }
+    }
+
+    const unitQuizBreakdown = Array.from(quizBestMap.values());
+    const quizzesCompletedCount = unitQuizBreakdown.length;
+    const totalQuizAttempts = quizAttempts.length;
+    const bestAccuracyPercent = unitQuizBreakdown.reduce((max, q) => Math.max(max, q.bestAccuracy), 0);
+    const avgAccuracyPercent = quizzesCompletedCount > 0
+      ? Math.round(unitQuizBreakdown.reduce((sum, q) => sum + q.bestAccuracy, 0) / quizzesCompletedCount)
+      : 0;
+    const masteredUnitsCount = unitQuizBreakdown.filter((q) => q.bestAccuracy >= 80).length;
+
+    // 6 real Motivational Badges unlocked from student's live Neon stats
+    const badges = [
+      {
+        id: 'first_step',
+        title: 'First Step',
+        description: 'Open your first PDF note or PYQ',
+        icon: 'book',
+        unlocked: accessedResources.length >= 1,
+        progressText: accessedResources.length >= 1 ? 'Unlocked!' : '0 / 1 PDF'
+      },
+      {
+        id: 'ai_reader',
+        title: 'AI Reader',
+        description: 'Read your first AI PDF Summary',
+        icon: 'sparkles',
+        unlocked: summariesReadCount >= 1,
+        progressText: summariesReadCount >= 1 ? `${summariesReadCount} read` : '0 / 1 summary'
+      },
+      {
+        id: 'first_quiz',
+        title: 'First Quiz',
+        description: 'Complete your first Unit Quiz',
+        icon: 'trophy',
+        unlocked: quizzesCompletedCount >= 1,
+        progressText: quizzesCompletedCount >= 1 ? `${quizzesCompletedCount} completed` : '0 / 1 quiz'
+      },
+      {
+        id: 'unit_master',
+        title: 'Unit Master',
+        description: 'Score 80%+ on any Unit Quiz',
+        icon: 'target',
+        unlocked: bestAccuracyPercent >= 80,
+        progressText: bestAccuracyPercent >= 80 ? `${bestAccuracyPercent}% best!` : `${bestAccuracyPercent}% / 80%`
+      },
+      {
+        id: 'streak_starter',
+        title: 'Streak Starter',
+        description: 'Study 3+ consecutive days',
+        icon: 'flame',
+        unlocked: effectiveStreak >= 3,
+        progressText: effectiveStreak >= 3 ? `${effectiveStreak} days` : `${effectiveStreak} / 3 days`
+      },
+      {
+        id: 'top_learner',
+        title: 'Top Learner',
+        description: 'Earn 100+ XP study points',
+        icon: 'award',
+        unlocked: points >= 100,
+        progressText: points >= 100 ? `${points} XP` : `${points} / 100 XP`
+      }
+    ];
+    const unlockedBadgesCount = badges.filter((b) => b.unlocked).length;
 
     // Filter catalog resources matching student's current Year & Department for curriculum progress bars
     const studentDept = student.department || 'both';
@@ -300,7 +426,15 @@ async function getStudentDashboard(req, res) {
           pyqsAccessedCount: allPyqsAccessed.length,
           totalDownloadsByStudent,
           totalPreviewsByStudent,
-          totalSubjectsConfigured: catalogSubjects.length
+          totalSubjectsConfigured: catalogSubjects.length,
+          summariesReadCount,
+          quizzesCompletedCount,
+          totalQuizAttempts,
+          avgAccuracyPercent,
+          bestAccuracyPercent,
+          masteredUnitsCount,
+          unlockedBadgesCount,
+          totalBadgesCount: badges.length
         },
         progress: {
           levelInfo: computeLevelInfo(points),
@@ -331,6 +465,11 @@ async function getStudentDashboard(req, res) {
               : 'All Years'
           },
           subjectBreakdown: relevantSubjects
+        },
+        badges,
+        quizHistory: {
+          unitBreakdown: unitQuizBreakdown,
+          recentAttempts: quizAttempts.slice(0, 10)
         },
         accessedResources
       }

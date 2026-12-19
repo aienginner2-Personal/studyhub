@@ -4,7 +4,7 @@ import { api } from '../services/api';
 import {
   Clock, BookOpen, FileCheck2, Trophy, Flame, Target, Sparkles,
   Eye, Download, RefreshCw, Search, ArrowRight, CheckCircle2,
-  GraduationCap, Layers, Award, FileText
+  GraduationCap, Layers, Award, FileText, Lock, RotateCcw, Medal
 } from 'lucide-react';
 
 function formatDuration(totalSeconds = 0) {
@@ -50,7 +50,7 @@ function ProgressBar({ percent = 0, barClass = 'from-sage to-sage-light', height
   );
 }
 
-export default function StudentDashboardPage({ onSelectResource, onOpenSummary, onNavigate }) {
+export default function StudentDashboardPage({ onSelectResource, onOpenSummary, onOpenQuiz, onNavigate }) {
   const { student, sessionStudySeconds, isTimerActive, flushStudyTime } = useAuth();
   const [dashboard, setDashboard] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -307,7 +307,7 @@ export default function StudentDashboardPage({ onSelectResource, onOpenSummary, 
       </section>
 
       {/* 2. PERSONAL KPI CARDS */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
         <div className="p-5 rounded-2xl bg-white border border-[#CBD5CE]/60 shadow-xs space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-forest/65">Total Study Time</span>
@@ -354,6 +354,21 @@ export default function StudentDashboardPage({ onSelectResource, onOpenSummary, 
         </div>
 
         <div className="p-5 rounded-2xl bg-white border border-[#CBD5CE]/60 shadow-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-forest/65">Quizzes Done</span>
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-700 flex items-center justify-center">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-extrabold text-forest">
+            {stats.quizzesCompletedCount || 0}
+          </div>
+          <div className="text-[11px] text-sage-dark font-medium">
+            Avg Accuracy: {stats.avgAccuracyPercent || 0}%
+          </div>
+        </div>
+
+        <div className="p-5 rounded-2xl bg-white border border-[#CBD5CE]/60 shadow-xs space-y-2 col-span-2 md:col-span-1">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-forest/65">Points &amp; Streak</span>
             <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-700 flex items-center justify-center">
@@ -474,7 +489,7 @@ export default function StudentDashboardPage({ onSelectResource, onOpenSummary, 
               <Sparkles className="w-4 h-4 text-sage shrink-0" />
               <div className="text-xs">
                 <strong className="text-forest">Points Guide:</strong>{' '}
-                <span className="text-forest/75">+5 XP Preview PDF • +10 XP Download PDF • +5 XP AI Summary • +2 XP / 5m study</span>
+                <span className="text-forest/75">+5 XP Preview • +10 XP Download • +5 XP AI Summary • +20+ XP Quiz • +2 XP / 5m</span>
               </div>
             </div>
           </div>
@@ -535,6 +550,199 @@ export default function StudentDashboardPage({ onSelectResource, onOpenSummary, 
                     barClass={sub.percent >= 75 ? 'from-sage to-emerald-500' : 'from-sage-dark to-sage-light'}
                     heightClass="h-2"
                   />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+      </section>
+
+      {/* 3B. MOTIVATIONAL BADGES & UNIT-WISE QUIZ HISTORY */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        {/* Left: Motivational Badges */}
+        <div className="lg:col-span-5 p-6 rounded-3xl bg-white border border-[#CBD5CE]/60 shadow-xs space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-bold text-forest flex items-center gap-2">
+                <Medal className="w-5 h-5 text-amber-600" />
+                Achievement Badges
+              </h2>
+              <p className="text-xs text-forest/60">
+                Unlock badges as you study, read summaries &amp; ace quizzes
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-900 font-mono font-bold text-xs shrink-0">
+              {stats.unlockedBadgesCount || 0} / {stats.totalBadgesCount || 6}
+            </span>
+          </div>
+
+          <ProgressBar
+            percent={((stats.unlockedBadgesCount || 0) / Math.max(1, stats.totalBadgesCount || 6)) * 100}
+            barClass="from-amber-400 via-terracotta to-sage"
+            heightClass="h-2.5"
+          />
+
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            {(dashboard?.badges || []).map((badge) => {
+              const IconMap = {
+                book: BookOpen,
+                sparkles: Sparkles,
+                trophy: Trophy,
+                target: Target,
+                flame: Flame,
+                award: Award
+              };
+              const BadgeIcon = IconMap[badge.icon] || Award;
+              return (
+                <div
+                  key={badge.id}
+                  className={`p-3.5 rounded-2xl border transition-all space-y-2 ${
+                    badge.unlocked
+                      ? 'bg-gradient-to-br from-amber-50 via-white to-palesage border-amber-400/60 shadow-xs'
+                      : 'bg-alabaster/70 border-[#CBD5CE]/50 opacity-75'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                        badge.unlocked
+                          ? 'bg-amber-400/90 text-forest shadow-xs'
+                          : 'bg-palesage text-forest/40'
+                      }`}
+                    >
+                      <BadgeIcon className="w-4 h-4" />
+                    </div>
+                    {badge.unlocked ? (
+                      <CheckCircle2 className="w-4 h-4 text-sage" />
+                    ) : (
+                      <Lock className="w-3.5 h-3.5 text-forest/35" />
+                    )}
+                  </div>
+                  <div>
+                    <h3 className={`text-xs font-bold ${badge.unlocked ? 'text-forest' : 'text-forest/70'}`}>
+                      {badge.title}
+                    </h3>
+                    <p className="text-[10px] text-forest/60 leading-snug mt-0.5">
+                      {badge.description}
+                    </p>
+                  </div>
+                  <div className={`text-[10px] font-mono font-bold ${badge.unlocked ? 'text-sage-dark' : 'text-forest/50'}`}>
+                    {badge.progressText}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Right: Unit-Wise Quiz History & Accuracy Bars */}
+        <div className="lg:col-span-7 p-6 rounded-3xl bg-white border border-[#CBD5CE]/60 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-bold text-forest flex items-center gap-2">
+                <Trophy className="w-5 h-5 text-terracotta" />
+                Unit-Wise Quiz History &amp; Scores
+              </h2>
+              <p className="text-xs text-forest/60">
+                Your best scores, accuracy %, and XP across completed Unit quizzes
+              </p>
+            </div>
+            {stats.quizzesCompletedCount > 0 && (
+              <span className="px-2.5 py-1 rounded-full bg-sage/15 text-sage-dark text-xs font-bold font-mono">
+                Best: {stats.bestAccuracyPercent || 0}%
+              </span>
+            )}
+          </div>
+
+          {(!dashboard?.quizHistory?.unitBreakdown || dashboard.quizHistory.unitBreakdown.length === 0) ? (
+            <div className="py-12 px-6 text-center rounded-2xl bg-alabaster border border-[#CBD5CE]/50 space-y-3">
+              <Trophy className="w-10 h-10 text-forest/25 mx-auto" />
+              <div className="space-y-1 max-w-sm mx-auto">
+                <h3 className="text-sm font-bold text-forest">No Unit Quizzes Completed Yet</h3>
+                <p className="text-xs text-forest/65">
+                  Open Resources and click <strong>Take Unit Quiz</strong> on any tagged PDF to test yourself, earn <strong>+20+ XP</strong>, and unlock badges!
+                </p>
+              </div>
+              <button
+                onClick={() => onNavigate && onNavigate('resources')}
+                className="px-4 py-2 rounded-xl bg-terracotta hover:bg-terracotta-dark text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+              >
+                <Trophy className="w-3.5 h-3.5" />
+                Explore Unit Quizzes
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {dashboard.quizHistory.unitBreakdown.map((q) => (
+                <div
+                  key={q.resource_id || q.quiz_id}
+                  className="p-4 rounded-2xl bg-alabaster border border-[#CBD5CE]/60 hover:border-terracotta/50 transition-colors space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {q.subject_code && (
+                          <span className="px-2 py-0.5 rounded bg-white border border-[#CBD5CE] text-[10px] font-mono font-bold text-forest">
+                            {q.subject_code}
+                          </span>
+                        )}
+                        {q.unit_number && (
+                          <span className="px-2 py-0.5 rounded-full bg-forest text-alabaster font-mono font-bold text-[10px]">
+                            UNIT {q.unit_number}
+                          </span>
+                        )}
+                        <span className="text-[10px] text-forest/55 font-medium">
+                          {q.attemptsCount} {q.attemptsCount === 1 ? 'attempt' : 'attempts'} • {formatRelativeTime(q.lastAttemptedAt)}
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-bold text-forest truncate">{q.title}</h3>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-900 font-mono font-bold text-[11px]">
+                        +{q.totalXpEarned} XP
+                      </span>
+                      {onOpenQuiz && q.resource_id && (
+                        <button
+                          onClick={() => onOpenQuiz({
+                            id: q.resource_id,
+                            title: q.resource_title || q.title,
+                            subject_code: q.subject_code,
+                            subject_name: q.subject_name,
+                            unit_number: q.unit_number
+                          })}
+                          className="px-2.5 py-1 rounded-lg bg-white hover:bg-terracotta hover:text-white border border-terracotta/40 text-terracotta-dark text-[11px] font-semibold flex items-center gap-1 transition-colors"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          Retake
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-forest/70 font-medium">
+                        Best Score: <strong className="text-forest font-mono">{q.bestScore}/{q.totalQuestions}</strong>
+                      </span>
+                      <span className={`font-mono font-bold ${q.bestAccuracy >= 80 ? 'text-sage-dark' : q.bestAccuracy >= 50 ? 'text-amber-700' : 'text-terracotta-dark'}`}>
+                        {q.bestAccuracy}% Accuracy
+                      </span>
+                    </div>
+                    <ProgressBar
+                      percent={q.bestAccuracy}
+                      barClass={
+                        q.bestAccuracy >= 80
+                          ? 'from-sage to-emerald-500'
+                          : q.bestAccuracy >= 50
+                            ? 'from-amber-400 to-amber-500'
+                            : 'from-terracotta to-terracotta-light'
+                      }
+                      heightClass="h-2.5"
+                    />
+                  </div>
                 </div>
               ))}
             </div>
