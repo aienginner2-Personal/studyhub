@@ -60,12 +60,18 @@ export default function StudentLoginPage({ initialTab = 'login', onNavigate }) {
 
             <div className="flex flex-wrap gap-3 pt-1">
               <button
-                onClick={() => onNavigate('resources')}
+                onClick={() => onNavigate('dashboard')}
                 className="px-5 py-2.5 rounded-xl bg-sage hover:bg-sage-dark text-alabaster text-xs font-semibold flex items-center gap-2 shadow-sm transition-colors"
               >
                 <BookOpen className="w-4 h-4" />
-                Browse Notes &amp; PDFs
+                Open My Study Dashboard
                 <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => onNavigate('resources')}
+                className="px-5 py-2.5 rounded-xl bg-palesage hover:bg-sage/20 border border-sage/30 text-forest text-xs font-semibold transition-colors"
+              >
+                Browse Notes &amp; PDFs
               </button>
               <button
                 onClick={() => onNavigate('pyqs')}
@@ -131,7 +137,7 @@ export default function StudentLoginPage({ initialTab = 'login', onNavigate }) {
           <StudentAuthCard
             activeTab={activeTab}
             onTabChange={setActiveTab}
-            onAuthSuccess={() => onNavigate('resources')}
+            onAuthSuccess={() => onNavigate('dashboard')}
           />
         </div>
 

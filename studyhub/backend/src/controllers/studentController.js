@@ -1,0 +1,483 @@
+const db = require('../config/db');
+const cacheService = require('../services/cacheService');
+
+const LEVELS = [
+  { level: 1, title: 'Fresher Starter', minPoints: 0, nextPoints: 100 },
+  { level: 2, title: 'Note Explorer', minPoints: 100, nextPoints: 250 },
+  { level: 3, title: 'Exam Challenger', minPoints: 250, nextPoints: 500 },
+  { level: 4, title: 'Semester Scholar', minPoints: 500, nextPoints: 1000 },
+  { level: 5, title: 'BSACET Topper', minPoints: 1000, nextPoints: 2000 }
+];
+
+function getIstDateString(offsetDays = 0) {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(d);
+}
+
+function computeLevelInfo(points = 0) {
+  const pts = Math.max(0, Number(points) || 0);
+  let active = LEVELS[0];
+  for (const tier of LEVELS) {
+    if (pts >= tier.minPoints) {
+      active = tier;
+    }
+  }
+  const span = Math.max(1, active.nextPoints - active.minPoints);
+  const progressInTier = Math.max(0, pts - active.minPoints);
+  const progressPercent = pts >= active.nextPoints
+    ? 100
+    : Math.min(100, Math.round((progressInTier / span) * 100));
+
+  return {
+    level: active.level,
+    title: active.title,
+    currentPoints: pts,
+    minPoints: active.minPoints,
+    nextLevelPoints: active.nextPoints,
+    pointsToNext: Math.max(0, active.nextPoints - pts),
+    progressPercent
+  };
+}
+
+async function ensureStudentStatsRow(studentId) {
+  let stats = await db.get(
+    'SELECT * FROM student_study_stats WHERE student_id = ?',
+    [studentId]
+  );
+
+  if (!stats) {
+    const today = getIstDateString(0);
+    await db.run(
+      `INSERT INTO student_study_stats (
+        student_id, total_study_seconds, today_study_seconds,
+        daily_goal_minutes, points, current_streak, last_study_date
+      ) VALUES (?, 0, 0, 30, 0, 0, ?)`,
+      [studentId, today]
+    );
+    stats = await db.get(
+      'SELECT * FROM student_study_stats WHERE student_id = ?',
+      [studentId]
+    );
+  }
+
+  return stats;
+}
+
+/**
+ * GET /api/student/dashboard
+ * Returns strictly isolated personal metrics, progress bars, and accessed Notes/PYQs for req.student.id
+ */
+async function getStudentDashboard(req, res) {
+  try {
+    const studentId = req.student.id;
+    const today = getIstDateString(0);
+    const yesterday = getIstDateString(-1);
+
+    const [student, statsRow, accessedResources, catalogResources, catalogSubjects] = await Promise.all([
+      db.get(
+        `SELECT id, full_name, registration_number, user_id, department, year,
+                account_status, login_count, last_login_at, created_at
+         FROM students WHERE id = ?`,
+        [studentId]
+      ),
+      ensureStudentStatsRow(studentId),
+      db.all(
+        `SELECT
+           a.resource_id,
+           a.last_action,
+           a.preview_count,
+           a.download_count,
+           a.points_awarded,
+           a.first_accessed_at,
+           a.last_accessed_at,
+           r.id,
+           r.title,
+           r.description,
+           r.subject_id,
+           r.subject_name,
+           r.subject_code,
+           r.year,
+           r.semester,
+           r.department,
+           r.category,
+           r.file_size,
+           r.exam_year,
+           r.exam_type,
+           r.badge,
+           r.downloads_count,
+           r.views_count
+         FROM student_resource_activity a
+         INNER JOIN resources r ON r.id = a.resource_id
+         WHERE a.student_id = ? AND r.is_available = TRUE
+         ORDER BY a.last_accessed_at DESC`,
+        [studentId]
+      ),
+      db.all(
+        `SELECT id, subject_id, subject_name, subject_code, year, semester, department, category
+         FROM resources
+         WHERE is_available = TRUE`
+      ),
+      db.all(
+        `SELECT id, name, code, year, semester, department
+         FROM subjects
+         ORDER BY year ASC, semester ASC, name ASC`
+      )
+    ]);
+
+    if (!student) {
+      return res.status(404).json({ success: false, message: 'Student profile not found.' });
+    }
+
+    const totalStudySeconds = Number(statsRow?.total_study_seconds) || 0;
+    const isToday = statsRow?.last_study_date === today;
+    const todayStudySeconds = isToday ? (Number(statsRow?.today_study_seconds) || 0) : 0;
+    const goalMinutes = Math.max(10, Number(statsRow?.daily_goal_minutes) || 30);
+    const points = Number(statsRow?.points) || 0;
+    const effectiveStreak = (statsRow?.last_study_date === today || statsRow?.last_study_date === yesterday)
+      ? (Number(statsRow?.current_streak) || 0)
+      : 0;
+
+    // Filter catalog resources matching student's current Year & Department for curriculum progress bars
+    const studentDept = student.department || 'both';
+    const studentYear = Number(student.year) || 1;
+    const streamResources = catalogResources.filter(
+      (r) => Number(r.year) === studentYear && (studentDept === 'both' || r.department === 'both' || r.department === studentDept)
+    );
+    const referenceCatalog = streamResources.length > 0 ? streamResources : catalogResources;
+
+    const accessedIds = new Set(accessedResources.map((r) => r.resource_id));
+
+    const availableNotes = referenceCatalog.filter((r) => r.category !== 'pyq');
+    const availablePyqs = referenceCatalog.filter((r) => r.category === 'pyq');
+
+    const accessedNotesInStream = availableNotes.filter((r) => accessedIds.has(r.id)).length;
+    const accessedPyqsInStream = availablePyqs.filter((r) => accessedIds.has(r.id)).length;
+
+    const allNotesAccessed = accessedResources.filter((r) => r.category !== 'pyq');
+    const allPyqsAccessed = accessedResources.filter((r) => r.category === 'pyq');
+    const totalDownloadsByStudent = accessedResources.reduce((acc, r) => acc + (Number(r.download_count) || 0), 0);
+    const totalPreviewsByStudent = accessedResources.reduce((acc, r) => acc + (Number(r.preview_count) || 0), 0);
+
+    // Subject-wise progress breakdown (for student's year/branch + any other subject accessed)
+    const subjectTotals = new Map();
+    for (const r of catalogResources) {
+      const key = r.subject_id || `${r.subject_code}-${r.subject_name}`;
+      const existing = subjectTotals.get(key) || {
+        subject_id: r.subject_id || key,
+        subject_name: r.subject_name,
+        subject_code: r.subject_code,
+        year: r.year,
+        semester: r.semester,
+        department: r.department,
+        totalResources: 0,
+        accessedResources: 0,
+        notesCount: 0,
+        pyqsCount: 0
+      };
+      existing.totalResources += 1;
+      if (accessedIds.has(r.id)) {
+        existing.accessedResources += 1;
+        if (r.category === 'pyq') existing.pyqsCount += 1;
+        else existing.notesCount += 1;
+      }
+      subjectTotals.set(key, existing);
+    }
+
+    // Include subjects matching student's year+branch OR where student has accessed >= 1 file
+    const relevantSubjects = Array.from(subjectTotals.values())
+      .filter((s) =>
+        s.accessedResources > 0 ||
+        (Number(s.year) === studentYear && (studentDept === 'both' || s.department === 'both' || s.department === studentDept))
+      )
+      .map((s) => ({
+        ...s,
+        percent: s.totalResources > 0 ? Math.min(100, Math.round((s.accessedResources / s.totalResources) * 100)) : 0
+      }))
+      .sort((a, b) => b.accessedResources - a.accessedResources || a.semester - b.semester)
+      .slice(0, 8);
+
+    const dailyGoalSeconds = goalMinutes * 60;
+    const dailyGoalPercent = Math.min(100, Math.round((todayStudySeconds / dailyGoalSeconds) * 100));
+
+    return res.json({
+      success: true,
+      dashboard: {
+        student,
+        stats: {
+          totalStudySeconds,
+          todayStudySeconds,
+          dailyGoalMinutes: goalMinutes,
+          dailyGoalPercent,
+          points,
+          currentStreak: effectiveStreak,
+          totalUniqueAccessed: accessedResources.length,
+          notesAccessedCount: allNotesAccessed.length,
+          pyqsAccessedCount: allPyqsAccessed.length,
+          totalDownloadsByStudent,
+          totalPreviewsByStudent,
+          totalSubjectsConfigured: catalogSubjects.length
+        },
+        progress: {
+          levelInfo: computeLevelInfo(points),
+          dailyGoal: {
+            todayMinutes: Math.floor(todayStudySeconds / 60),
+            todaySeconds: todayStudySeconds,
+            goalMinutes,
+            percent: dailyGoalPercent
+          },
+          notesCoverage: {
+            accessed: accessedNotesInStream,
+            totalAvailable: availableNotes.length,
+            percent: availableNotes.length > 0
+              ? Math.min(100, Math.round((accessedNotesInStream / availableNotes.length) * 100))
+              : 0,
+            scopeLabel: streamResources.length > 0
+              ? `Year ${studentYear} (${studentDept === 'aiml' ? 'AI/ML' : 'CSE'})`
+              : 'All Years'
+          },
+          pyqsCoverage: {
+            accessed: accessedPyqsInStream,
+            totalAvailable: availablePyqs.length,
+            percent: availablePyqs.length > 0
+              ? Math.min(100, Math.round((accessedPyqsInStream / availablePyqs.length) * 100))
+              : 0,
+            scopeLabel: streamResources.length > 0
+              ? `Year ${studentYear} (${studentDept === 'aiml' ? 'AI/ML' : 'CSE'})`
+              : 'All Years'
+          },
+          subjectBreakdown: relevantSubjects
+        },
+        accessedResources
+      }
+    });
+  } catch (error) {
+    console.error('Error loading student dashboard:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to load your personal student dashboard.'
+    });
+  }
+}
+
+/**
+ * POST /api/student/heartbeat
+ * Records verified active study time (max 120s per ping) for the authenticated student
+ */
+async function recordStudyHeartbeat(req, res) {
+  try {
+    const studentId = req.student.id;
+    const rawSeconds = parseInt(req.body?.seconds, 10);
+    const delta = Number.isNaN(rawSeconds) ? 60 : Math.min(120, Math.max(5, rawSeconds));
+
+    const today = getIstDateString(0);
+    const yesterday = getIstDateString(-1);
+    const stats = await ensureStudentStatsRow(studentId);
+
+    const oldTotal = Number(stats.total_study_seconds) || 0;
+    const newTotal = oldTotal + delta;
+
+    let newTodaySeconds = delta;
+    let newStreak = 1;
+
+    if (stats.last_study_date === today) {
+      newTodaySeconds = (Number(stats.today_study_seconds) || 0) + delta;
+      newStreak = Math.max(1, Number(stats.current_streak) || 1);
+    } else if (stats.last_study_date === yesterday) {
+      newTodaySeconds = delta;
+      newStreak = (Number(stats.current_streak) || 0) + 1;
+    }
+
+    // Award +2 points for each completed 5-minute (300s) active study block
+    const studyBonus = (Math.floor(newTotal / 300) - Math.floor(oldTotal / 300)) * 2;
+    const newPoints = (Number(stats.points) || 0) + Math.max(0, studyBonus);
+
+    await db.run(
+      `UPDATE student_study_stats
+       SET total_study_seconds = ?,
+           today_study_seconds = ?,
+           points = ?,
+           current_streak = ?,
+           last_study_date = ?,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE student_id = ?`,
+      [newTotal, newTodaySeconds, newPoints, newStreak, today, studentId]
+    );
+
+    return res.json({
+      success: true,
+      totalStudySeconds: newTotal,
+      todayStudySeconds: newTodaySeconds,
+      points: newPoints,
+      pointsAdded: Math.max(0, studyBonus),
+      currentStreak: newStreak
+    });
+  } catch (error) {
+    console.error('Error recording study heartbeat:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to sync study timer.'
+    });
+  }
+}
+
+/**
+ * POST /api/student/activity
+ * Records per-student preview/download of a specific Note/Practical/PYQ
+ */
+async function recordResourceActivity(req, res) {
+  try {
+    const studentId = req.student.id;
+    const { resource_id, action } = req.body || {};
+
+    if (!resource_id || !['preview', 'download'].includes(action)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid resource_id and action (preview or download) are required.'
+      });
+    }
+
+    const resource = await db.get('SELECT id, title FROM resources WHERE id = ?', [resource_id]);
+    if (!resource) {
+      return res.status(404).json({ success: false, message: 'Resource not found.' });
+    }
+
+    const today = getIstDateString(0);
+    const yesterday = getIstDateString(-1);
+    const stats = await ensureStudentStatsRow(studentId);
+    const existing = await db.get(
+      'SELECT * FROM student_resource_activity WHERE student_id = ? AND resource_id = ?',
+      [studentId, resource_id]
+    );
+
+    let pointsAdded = 0;
+
+    if (!existing) {
+      pointsAdded = action === 'download' ? 10 : 5;
+      await db.run(
+        `INSERT INTO student_resource_activity (
+          student_id, resource_id, last_action, preview_count, download_count, points_awarded
+        ) VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          studentId,
+          resource_id,
+          action,
+          action === 'preview' ? 1 : 0,
+          action === 'download' ? 1 : 0,
+          pointsAdded
+        ]
+      );
+    } else {
+      const currentAwarded = Number(existing.points_awarded) || 0;
+      if (action === 'download' && currentAwarded < 10) {
+        pointsAdded = 10 - currentAwarded;
+      }
+      await db.run(
+        `UPDATE student_resource_activity
+         SET last_action = ?,
+             preview_count = preview_count + ?,
+             download_count = download_count + ?,
+             points_awarded = points_awarded + ?,
+             last_accessed_at = CURRENT_TIMESTAMP
+         WHERE student_id = ? AND resource_id = ?`,
+        [
+          action,
+          action === 'preview' ? 1 : 0,
+          action === 'download' ? 1 : 0,
+          pointsAdded,
+          studentId,
+          resource_id
+        ]
+      );
+    }
+
+    // Update student points & touch streak for today
+    let newStreak = Number(stats.current_streak) || 0;
+    let newTodaySeconds = Number(stats.today_study_seconds) || 0;
+    if (stats.last_study_date === today) {
+      newStreak = Math.max(1, newStreak);
+    } else if (stats.last_study_date === yesterday) {
+      newStreak += 1;
+      newTodaySeconds = 0;
+    } else {
+      newStreak = 1;
+      newTodaySeconds = 0;
+    }
+
+    const updatedPoints = (Number(stats.points) || 0) + pointsAdded;
+    await db.run(
+      `UPDATE student_study_stats
+       SET points = ?,
+           current_streak = ?,
+           today_study_seconds = ?,
+           last_study_date = ?,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE student_id = ?`,
+      [updatedPoints, newStreak, newTodaySeconds, today, studentId]
+    );
+
+    if (action === 'preview') {
+      await db.run('UPDATE resources SET views_count = views_count + 1 WHERE id = ?', [resource_id]).catch(() => {});
+      cacheService.invalidatePrefix(`resource_meta:${resource_id}`);
+    }
+
+    return res.json({
+      success: true,
+      pointsAdded,
+      totalPoints: updatedPoints
+    });
+  } catch (error) {
+    console.error('Error recording student resource activity:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to record resource activity.'
+    });
+  }
+}
+
+/**
+ * PATCH /api/student/goal
+ * Updates student's personal daily study goal (10 - 240 mins)
+ */
+async function updateStudyGoal(req, res) {
+  try {
+    const studentId = req.student.id;
+    const rawGoal = parseInt(req.body?.daily_goal_minutes, 10);
+    if (Number.isNaN(rawGoal) || rawGoal < 10 || rawGoal > 240) {
+      return res.status(400).json({
+        success: false,
+        message: 'Daily goal must be between 10 and 240 minutes.'
+      });
+    }
+
+    await ensureStudentStatsRow(studentId);
+    await db.run(
+      `UPDATE student_study_stats
+       SET daily_goal_minutes = ?, updated_at = CURRENT_TIMESTAMP
+       WHERE student_id = ?`,
+      [rawGoal, studentId]
+    );
+
+    return res.json({
+      success: true,
+      dailyGoalMinutes: rawGoal
+    });
+  } catch (error) {
+    console.error('Error updating daily study goal:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update daily goal.'
+    });
+  }
+}
+
+module.exports = {
+  getStudentDashboard,
+  recordStudyHeartbeat,
+  recordResourceActivity,
+  updateStudyGoal
+};

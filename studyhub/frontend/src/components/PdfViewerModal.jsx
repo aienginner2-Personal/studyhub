@@ -43,6 +43,15 @@ export default function PdfViewerModal({ resource, onClose }) {
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
   const renderTaskRef = useRef(null);
+  const loggedPreviewIdRef = useRef(null);
+
+  // Record per-student PDF preview activity once when opened by a logged-in student
+  useEffect(() => {
+    if (resource?.id && isAuthenticated && loggedPreviewIdRef.current !== resource.id) {
+      loggedPreviewIdRef.current = resource.id;
+      api.recordStudentActivity(resource.id, 'preview').catch(() => {});
+    }
+  }, [resource?.id, isAuthenticated]);
 
   const apiBase = (import.meta.env.VITE_API_BASE_URL || 'https://studyhub-srqh.onrender.com/api').replace(/\/+$/, '');
   const previewUrl = resource ? `${apiBase}/resources/${resource.id}/preview` : '';

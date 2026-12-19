@@ -216,6 +216,49 @@ export const api = {
     link.click();
     link.remove();
     window.URL.revokeObjectURL(downloadUrl);
+
+    // Record per-student download history & award study points silently
+    this.recordStudentActivity(id, 'download').catch(() => {});
+  },
+
+  // Personal Student Dashboard & Activity Tracking
+  async getStudentDashboard() {
+    const res = await fetch(`${API_BASE}/student/dashboard`, {
+      headers: getAuthHeaders()
+    });
+    return handleResponse(res);
+  },
+
+  async sendStudyHeartbeat(seconds, keepalive = false) {
+    const token = localStorage.getItem('studyhub_student_token');
+    if (!token) return { success: false };
+    const res = await fetch(`${API_BASE}/student/heartbeat`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ seconds }),
+      keepalive
+    });
+    return handleResponse(res);
+  },
+
+  async recordStudentActivity(resourceId, action) {
+    const token = localStorage.getItem('studyhub_student_token');
+    if (!token || !resourceId) return { success: false };
+    const res = await fetch(`${API_BASE}/student/activity`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ resource_id: resourceId, action })
+    });
+    return handleResponse(res);
+  },
+
+  async updateStudyGoal(dailyGoalMinutes) {
+    const res = await fetch(`${API_BASE}/student/goal`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ daily_goal_minutes: dailyGoalMinutes })
+    });
+    return handleResponse(res);
   },
 
   // Feedback Submission

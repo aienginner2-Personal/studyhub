@@ -14,6 +14,7 @@ const authRoutes = require('./routes/authRoutes');
 const resourceRoutes = require('./routes/resourceRoutes');
 const feedbackRoutes = require('./routes/feedbackRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const studentRoutes = require('./routes/studentRoutes');
 
 const app = express();
 
@@ -68,7 +69,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 const globalLimiter = rateLimit({
   windowMs: environment.rateLimitWindowMs,
   max: environment.rateLimitMax,
-  skip: (req) => /\/resources\/[^/]+\/(preview|download)$/.test(req.path || ''),
+  skip: (req) => /\/resources\/[^/]+\/(preview|download)$/.test(req.path || '') || (req.path === '/student/heartbeat' && Boolean(req.headers.authorization)),
   message: { success: false, message: 'Too many requests from this IP, please try again later.' }
 });
 app.use('/api', globalLimiter);
@@ -106,6 +107,7 @@ app.get('/api/health', (req, res) => {
 
 // API Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/student', studentRoutes);
 app.use('/api/resources', resourceRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/admin', adminRoutes);

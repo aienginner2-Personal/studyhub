@@ -147,3 +147,30 @@ CREATE TABLE IF NOT EXISTS daily_stats (
     new_registrations INTEGER DEFAULT 0,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS student_study_stats (
+    student_id INTEGER PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE,
+    total_study_seconds INTEGER DEFAULT 0,
+    today_study_seconds INTEGER DEFAULT 0,
+    daily_goal_minutes INTEGER DEFAULT 30,
+    points INTEGER DEFAULT 0,
+    current_streak INTEGER DEFAULT 0,
+    last_study_date TEXT,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS student_resource_activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    resource_id TEXT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+    last_action TEXT NOT NULL CHECK (last_action IN ('preview', 'download')),
+    preview_count INTEGER DEFAULT 0,
+    download_count INTEGER DEFAULT 0,
+    points_awarded INTEGER DEFAULT 0,
+    first_accessed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    last_accessed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(student_id, resource_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_student_activity_student ON student_resource_activity(student_id, last_accessed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_student_activity_resource ON student_resource_activity(resource_id);

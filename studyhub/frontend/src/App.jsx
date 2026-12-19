@@ -4,6 +4,7 @@ import Footer from './components/Footer';
 import AuthModal from './components/AuthModal';
 import PdfViewerModal from './components/PdfViewerModal';
 import { api } from './services/api';
+import { useAuth } from './context/AuthContext';
 
 // Pages
 import HomePage from './pages/HomePage';
@@ -12,8 +13,10 @@ import PyqsPage from './pages/PyqsPage';
 import FeedbackPage from './pages/FeedbackPage';
 import AboutPage from './pages/AboutPage';
 import StudentLoginPage from './pages/StudentLoginPage';
+import StudentDashboardPage from './pages/StudentDashboardPage';
 
 export default function App() {
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
   // Read initial page from URL query e.g. /?page=resources
   const [currentPage, setCurrentPage] = useState(() => {
     const params = new URLSearchParams(window.location.search);
@@ -87,6 +90,18 @@ export default function App() {
         )}
         {currentPage === 'login' && (
           <StudentLoginPage initialTab={loginTab} onNavigate={navigateTo} />
+        )}
+        {currentPage === 'dashboard' && (
+          authLoading ? (
+            <div className="py-16 text-center text-sm text-forest/65">Loading session...</div>
+          ) : isAuthenticated ? (
+            <StudentDashboardPage
+              onSelectResource={(res) => setPreviewResource(res)}
+              onNavigate={navigateTo}
+            />
+          ) : (
+            <StudentLoginPage initialTab="login" onNavigate={navigateTo} />
+          )
         )}
       </main>
 

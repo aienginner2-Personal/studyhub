@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { BookOpen, User, LogOut, Menu, X, ExternalLink, ShieldCheck, Sparkles } from 'lucide-react';
+import { BookOpen, User, LogOut, Menu, X, ExternalLink, LayoutDashboard } from 'lucide-react';
 
 export default function Navbar({ currentPage, onNavigate }) {
   const { student, isAuthenticated, logout, openAuthModal } = useAuth();
@@ -77,11 +77,24 @@ export default function Navbar({ currentPage, onNavigate }) {
           {/* Right Section: Auth State / Student Profile */}
           <div className="hidden md:flex items-center gap-3">
             {isAuthenticated ? (
-              <div className="flex items-center gap-3 pl-2 border-l border-[#CBD5CE]/60">
+              <div className="flex items-center gap-2.5 pl-2 border-l border-[#CBD5CE]/60">
                 <button
-                  onClick={() => onNavigate && onNavigate('login')}
-                  className="flex items-center gap-3 text-right hover:opacity-85 transition-opacity"
-                  title="View Student Account"
+                  onClick={() => onNavigate && onNavigate('dashboard')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                    currentPage === 'dashboard'
+                      ? 'bg-sage text-alabaster shadow-xs'
+                      : 'bg-palesage text-forest hover:bg-sage/20 border border-sage/30'
+                  }`}
+                  title="Open My Personal Study Dashboard"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5" />
+                  My Dashboard
+                </button>
+
+                <button
+                  onClick={() => onNavigate && onNavigate('dashboard')}
+                  className="flex items-center gap-2.5 text-right hover:opacity-85 transition-opacity"
+                  title="Open My Study Dashboard"
                 >
                   <div>
                     <div className="text-sm font-semibold text-forest leading-tight">
@@ -139,11 +152,12 @@ export default function Navbar({ currentPage, onNavigate }) {
               </button>
             ) : (
               <button
-                onClick={() => onNavigate && onNavigate('login')}
-                className="w-8 h-8 rounded-full bg-palesage border border-sage/30 flex items-center justify-center text-sage font-bold text-xs"
-                title="Student Account"
+                onClick={() => onNavigate && onNavigate('dashboard')}
+                className="px-2.5 py-1.5 rounded-lg bg-palesage border border-sage/30 flex items-center gap-1.5 text-sage-dark font-bold text-xs"
+                title="My Study Dashboard"
               >
-                {student.full_name ? student.full_name.charAt(0).toUpperCase() : 'S'}
+                <LayoutDashboard className="w-3.5 h-3.5" />
+                Dashboard
               </button>
             )}
             <button
@@ -181,12 +195,12 @@ export default function Navbar({ currentPage, onNavigate }) {
               <button
                 onClick={() => {
                   setIsMobileMenuOpen(false);
-                  if (onNavigate) onNavigate('login');
+                  if (onNavigate) onNavigate('dashboard');
                 }}
                 className="text-left"
               >
                 <p className="font-semibold text-forest text-sm">{student.full_name}</p>
-                <p className="text-xs text-forest/60 font-mono">{student.user_id} ({student.department})</p>
+                <p className="text-xs text-sage font-semibold">Open My Study Dashboard • @{student.user_id}</p>
               </button>
               <button
                 onClick={() => {
