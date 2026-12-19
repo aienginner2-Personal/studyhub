@@ -8,18 +8,77 @@ const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com';
 const INLINE_MAX_BYTES = 14 * 1024 * 1024; // 14 MB inline base64 threshold
 const HARD_MAX_BYTES = 50 * 1024 * 1024;   // 50 MB Gemini PDF hard cap
 
+let discoveredModelsCache = { list: [], expiresAt: 0 };
+
 function isAiConfigured() {
   return Boolean(environment.geminiApiKey && environment.geminiApiKey.length > 10);
 }
 
-function getCandidateModels() {
-  const list = [
+const PREFERRED_MODEL_ORDER = [
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite'
+];
+
+function isTextPdfModelCandidate(modelName) {
+  const n = (modelName || '').toLowerCase();
+  if (!n.includes('gemini')) return false;
+  // Exclude non-document/specialized models
+  return !/(embedding|imagen|veo|tts|audio|live|image|robotics|computer-use|aqa|deep-research|nano-banana|whisper|transcribe)/i.test(n);
+}
+
+function rankModel(name) {
+  const lower = name.toLowerCase();
+  if (environment.geminiModel && lower === environment.geminiModel.toLowerCase()) return 0;
+  const idx = PREFERRED_MODEL_ORDER.findIndex((p) => lower === p || lower.startsWith(p));
+  if (idx !== -1) return idx + 1;
+  if (lower.includes('hydrogen')) return 20;
+  if (lower.includes('flash-lite')) return 25;
+  if (lower.includes('flash')) return 30;
+  if (lower.includes('pro') || lower.includes('carbon') || lower.includes('neon')) return 60;
+  return 50;
+}
+
+async function getCandidateModels() {
+  const staticFallbacks = [
     environment.geminiModel,
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-2.0-flash'
+    ...PREFERRED_MODEL_ORDER
   ].filter(Boolean);
-  return [...new Set(list)];
+
+  if (discoveredModelsCache.list.length > 0 && Date.now() < discoveredModelsCache.expiresAt) {
+    return discoveredModelsCache.list;
+  }
+
+  try {
+    const resp = await fetch(`${GEMINI_API_BASE}/v1beta/models?pageSize=100`, {
+      headers: { 'x-goog-api-key': environment.geminiApiKey },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (resp.ok) {
+      const json = await resp.json();
+      const liveModels = (json.models || [])
+        .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map((m) => String(m.name || '').replace(/^models\//, '').trim())
+        .filter(isTextPdfModelCandidate);
+
+      if (liveModels.length > 0) {
+        const sorted = [...new Set(liveModels)].sort((a, b) => rankModel(a) - rankModel(b));
+        // Keep top 8 candidates so retries stay snappy
+        const top = sorted.slice(0, 8);
+        discoveredModelsCache = { list: top, expiresAt: Date.now() + 60 * 60 * 1000 };
+        console.log('✅ Discovered live Gemini models:', top.join(', '));
+        return top;
+      }
+    }
+  } catch (err) {
+    console.warn('Notice discovering live Gemini models:', err.message);
+  }
+
+  return [...new Set(staticFallbacks)];
 }
 
 async function fetchPdfBuffer(resource) {
@@ -270,8 +329,9 @@ async function summarizePdfResource(resource) {
     }
 
     const prompt = buildPrompt(resource);
-    const models = getCandidateModels();
+    const models = await getCandidateModels();
     let lastError = null;
+    let sawQuotaError = false;
 
     for (const model of models) {
       try {
@@ -290,7 +350,7 @@ async function summarizePdfResource(resource) {
             ],
             generationConfig: {
               temperature: 0.3,
-              maxOutputTokens: 2500,
+              maxOutputTokens: 4096,
               responseMimeType: 'application/json'
             }
           }),
@@ -298,16 +358,19 @@ async function summarizePdfResource(resource) {
         });
 
         if (resp.status === 429) {
-          const err = new Error('Gemini free-tier quota is temporarily busy. Please try again in 30–60 seconds.');
-          err.code = 'AI_QUOTA_BUSY';
-          err.status = 429;
-          throw err;
+          sawQuotaError = true;
+          lastError = new Error(`Model ${model} quota busy (429).`);
+          continue;
         }
 
         if (!resp.ok) {
           const errBody = await resp.text().catch(() => '');
-          // Model not found / unsupported for this API key -> try next fallback model
-          if (resp.status === 404 || (resp.status === 400 && /model|not found|not supported/i.test(errBody))) {
+          // Model not found / unsupported / tier-restricted for this API key -> try next fallback model
+          if (
+            resp.status === 404 ||
+            (resp.status === 400 && /model|not found|not supported|response_mime_type|json/i.test(errBody)) ||
+            (resp.status === 403 && /model|billing|tier|quota/i.test(errBody))
+          ) {
             lastError = new Error(`Model ${model} unavailable (${resp.status}).`);
             continue;
           }
@@ -334,11 +397,18 @@ async function summarizePdfResource(resource) {
         const summary = normalizeSummary(textPart.text);
         return { summary, modelUsed: model };
       } catch (innerErr) {
-        if (innerErr.code === 'AI_QUOTA_BUSY' || innerErr.code === 'AI_AUTH_ERROR') {
+        if (innerErr.code === 'AI_AUTH_ERROR') {
           throw innerErr;
         }
         lastError = innerErr;
       }
+    }
+
+    if (sawQuotaError) {
+      const qErr = new Error('Gemini free-tier quota is temporarily busy across available models. Please try again in 30–60 seconds.');
+      qErr.code = 'AI_QUOTA_BUSY';
+      qErr.status = 429;
+      throw qErr;
     }
 
     throw lastError || new Error('Failed to generate AI summary with available Gemini models.');
