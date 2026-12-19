@@ -3,10 +3,10 @@ import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { 
   Search, BookOpen, Download, Eye, Filter, Calendar, 
-  Layers, CheckCircle, Clock, FileText, ChevronRight, Info, X, ExternalLink, Sparkles
+  Layers, CheckCircle, Clock, FileText, ChevronRight, Info, X, ExternalLink, Sparkles, Trophy
 } from 'lucide-react';
 
-export default function ResourcesPage({ onSelectResource, onOpenSummary }) {
+export default function ResourcesPage({ onSelectResource, onOpenSummary, onOpenQuiz }) {
   const { isAuthenticated, openAuthModal } = useAuth();
   
   // Filter States - initialized from URL parameters if present
@@ -47,11 +47,21 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary }) {
   const [isLoading, setIsLoading] = useState(true);
   const [showSyllabusModal, setShowSyllabusModal] = useState(false);
   const [cachedSummaryIds, setCachedSummaryIds] = useState(() => new Set());
+  const [quizMap, setQuizMap] = useState({});
 
   useEffect(() => {
     api.getCachedSummaryIds().then((res) => {
       if (res?.success && Array.isArray(res.ids)) {
         setCachedSummaryIds(new Set(res.ids));
+      }
+    }).catch(() => {});
+    api.getAvailableQuizzes().then((res) => {
+      if (res?.success && Array.isArray(res.quizzes)) {
+        const map = {};
+        for (const q of res.quizzes) {
+          map[q.resource_id] = q;
+        }
+        setQuizMap(map);
       }
     }).catch(() => {});
   }, []);
@@ -471,6 +481,15 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary }) {
                     PDF
                   </button>
                 </div>
+                {onOpenQuiz && quizMap[res.id] && (
+                  <button
+                    onClick={() => onOpenQuiz(res)}
+                    className="mt-2.5 w-full py-2 px-3 rounded-xl bg-terracotta/12 hover:bg-terracotta text-terracotta-dark hover:text-white border border-terracotta/35 text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+                  >
+                    <Trophy className="w-3.5 h-3.5" />
+                    Take {res.unit_number ? `Unit ${res.unit_number} ` : ''}Quiz ({quizMap[res.id].question_count} MCQs)
+                  </button>
+                )}
               </div>
             ))}
           </div>

@@ -286,6 +286,27 @@ export const api = {
     return handleResponse(res);
   },
 
+  // Unit-Wise AI Quizzes
+  async getAvailableQuizzes() {
+    return cachedFetchJson(`${API_BASE}/quizzes/available-ids`, {}, 45000);
+  },
+
+  async getQuizByResource(resourceId) {
+    const res = await fetch(`${API_BASE}/quizzes/resources/${resourceId}`, {
+      headers: getAuthHeaders()
+    });
+    return handleResponse(res);
+  },
+
+  async submitQuiz(resourceId, answers) {
+    const res = await fetch(`${API_BASE}/quizzes/resources/${resourceId}/submit`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ answers })
+    });
+    return handleResponse(res);
+  },
+
   // Feedback Submission
   async submitFeedback(feedbackData) {
     const res = await fetch(`${API_BASE}/feedback`, {

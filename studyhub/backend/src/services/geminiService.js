@@ -286,13 +286,91 @@ function normalizeSummary(rawText) {
   };
 }
 
+function buildQuizPrompt(resource, questionCount = 10) {
+  const unitTag = resource.unit_number ? `Unit ${resource.unit_number}` : 'Full Document';
+  const contextLine = `Title: ${resource.title}\nSubject: ${resource.subject_name} (${resource.subject_code})\nUnit: ${unitTag}\nYear/Sem: Year ${resource.year}, Semester ${resource.semester}`;
+
+  return [
+    'You are an experienced B.Tech Computer Science (CSE & AI/ML) professor creating a conceptual Unit-wise MCQ Quiz for Indian university (AKTU / BSACET Mathura) students.',
+    contextLine,
+    `Read this PDF carefully (including scanned/handwritten pages, formulas, or diagrams) and generate EXACTLY ${questionCount} high-quality multiple-choice questions strictly based on the PDF content.`,
+    'Include a balanced mix of Easy (30%), Moderate (50%), and Hard (20%) conceptual and formula-based questions. Avoid trivial or ambiguous questions.',
+    'Return ONLY a valid JSON object matching this exact structure (no markdown fences, no extra prose):',
+    JSON.stringify({
+      title: `${resource.subject_code} ${unitTag} Quiz`,
+      questions: [
+        {
+          question: 'Clear, unambiguous MCQ question stem?',
+          options: ['Option A', 'Option B', 'Option C', 'Option D'],
+          correctIndex: 0,
+          explanation: 'Simple 1 to 2 sentence explanation of why this option is correct.',
+          difficulty: 'Easy | Moderate | Hard'
+        }
+      ]
+    }),
+    `Rules: Generate strictly ${questionCount} questions. Every question MUST have exactly 4 distinct options, a valid correctIndex (0, 1, 2, or 3), and a clear beginner-friendly explanation. Write formulas cleanly in plain Unicode (e.g. Φm, ω, K = V2/V1, ^2) instead of raw LaTeX backslashes.`
+  ].join('\n\n');
+}
+
+function normalizeQuiz(rawText, resource, fallbackCount = 10) {
+  let cleaned = String(rawText || '').trim();
+  if (cleaned.startsWith('```')) {
+    cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (err) {
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      parsed = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+    } else {
+      throw new Error('AI returned an unexpected quiz format. Please try again.');
+    }
+  }
+
+  const rawQuestions = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.questions) ? parsed.questions : []);
+  const questions = rawQuestions
+    .map((q, idx) => {
+      const options = Array.isArray(q?.options)
+        ? q.options.map((o) => String(o || '').trim()).filter(Boolean).slice(0, 4)
+        : [];
+      const rawCorrect = parseInt(q?.correctIndex ?? q?.answerIndex ?? q?.correct_index, 10);
+      const correctIndex = (!Number.isNaN(rawCorrect) && rawCorrect >= 0 && rawCorrect < options.length) ? rawCorrect : 0;
+      const rawDiff = String(q?.difficulty || 'Moderate').trim();
+      const difficulty = ['Easy', 'Moderate', 'Hard'].includes(rawDiff) ? rawDiff : 'Moderate';
+      return {
+        id: idx + 1,
+        question: String(q?.question || '').trim(),
+        options,
+        correctIndex,
+        explanation: String(q?.explanation || 'Review the corresponding concept in the uploaded PDF notes.').trim(),
+        difficulty
+      };
+    })
+    .filter((q) => q.question.length > 5 && q.options.length === 4)
+    .slice(0, 20);
+
+  if (questions.length < 3) {
+    throw new Error('AI could not extract enough valid MCQ questions from this PDF. Try a different PDF or retry.');
+  }
+
+  const unitLabel = resource.unit_number ? `Unit ${resource.unit_number}` : resource.title;
+  return {
+    title: String(parsed?.title || `${resource.subject_code} ${unitLabel} Quiz`).trim().slice(0, 200),
+    questions,
+    questionCount: questions.length || fallbackCount
+  };
+}
+
 /**
- * Generates a structured JSON summary of a PDF resource using Google Gemini API.
- * Uses inline base64 for PDFs <= 14 MB and Gemini Files API for larger PDFs up to 50 MB.
+ * Shared PDF -> Gemini generateContent helper (inline <= 14 MB, Files API up to 50 MB)
  */
-async function summarizePdfResource(resource) {
+async function callGeminiWithPdf(resource, prompt, normalizer, { maxOutputTokens = 4096, temperature = 0.3 } = {}) {
   if (!isAiConfigured()) {
-    const err = new Error('AI Summarizer is not configured yet. Please add GEMINI_API_KEY in Render Environment Variables.');
+    const err = new Error('AI service is not configured yet. Please add GEMINI_API_KEY in Render Environment Variables.');
     err.code = 'AI_NOT_CONFIGURED';
     throw err;
   }
@@ -328,7 +406,6 @@ async function summarizePdfResource(resource) {
       };
     }
 
-    const prompt = buildPrompt(resource);
     const models = await getCandidateModels();
     let lastError = null;
     let sawQuotaError = false;
@@ -349,12 +426,12 @@ async function summarizePdfResource(resource) {
               }
             ],
             generationConfig: {
-              temperature: 0.3,
-              maxOutputTokens: 4096,
+              temperature,
+              maxOutputTokens,
               responseMimeType: 'application/json'
             }
           }),
-          signal: AbortSignal.timeout(45000)
+          signal: AbortSignal.timeout(50000)
         });
 
         if (resp.status === 429) {
@@ -365,7 +442,6 @@ async function summarizePdfResource(resource) {
 
         if (!resp.ok) {
           const errBody = await resp.text().catch(() => '');
-          // Model not found / unsupported / tier-restricted for this API key -> try next fallback model
           if (
             resp.status === 404 ||
             (resp.status === 400 && /model|not found|not supported|response_mime_type|json/i.test(errBody)) ||
@@ -394,8 +470,8 @@ async function summarizePdfResource(resource) {
           continue;
         }
 
-        const summary = normalizeSummary(textPart.text);
-        return { summary, modelUsed: model };
+        const result = normalizer(textPart.text);
+        return { result, modelUsed: model };
       } catch (innerErr) {
         if (innerErr.code === 'AI_AUTH_ERROR') {
           throw innerErr;
@@ -411,7 +487,7 @@ async function summarizePdfResource(resource) {
       throw qErr;
     }
 
-    throw lastError || new Error('Failed to generate AI summary with available Gemini models.');
+    throw lastError || new Error('Failed to generate AI content with available Gemini models.');
   } finally {
     if (uploadedGeminiFile?.name) {
       await deleteGeminiFileQuietly(uploadedGeminiFile.name);
@@ -419,7 +495,35 @@ async function summarizePdfResource(resource) {
   }
 }
 
+/**
+ * Generates a structured JSON summary of a PDF resource using Google Gemini API.
+ */
+async function summarizePdfResource(resource) {
+  const { result, modelUsed } = await callGeminiWithPdf(
+    resource,
+    buildPrompt(resource),
+    normalizeSummary,
+    { maxOutputTokens: 4096, temperature: 0.3 }
+  );
+  return { summary: result, modelUsed };
+}
+
+/**
+ * Generates 10-15 unit-wise MCQ quiz questions from a PDF resource using Google Gemini API.
+ */
+async function generateQuizFromPdfResource(resource, questionCount = 10) {
+  const clampedCount = Math.min(15, Math.max(5, parseInt(questionCount, 10) || 10));
+  const { result, modelUsed } = await callGeminiWithPdf(
+    resource,
+    buildQuizPrompt(resource, clampedCount),
+    (raw) => normalizeQuiz(raw, resource, clampedCount),
+    { maxOutputTokens: 6144, temperature: 0.35 }
+  );
+  return { quiz: result, modelUsed };
+}
+
 module.exports = {
   isAiConfigured,
-  summarizePdfResource
+  summarizePdfResource,
+  generateQuizFromPdfResource
 };

@@ -4,6 +4,7 @@ import Footer from './components/Footer';
 import AuthModal from './components/AuthModal';
 import PdfViewerModal from './components/PdfViewerModal';
 import AiSummaryModal from './components/AiSummaryModal';
+import QuizModal from './components/QuizModal';
 import { api } from './services/api';
 import { useAuth } from './context/AuthContext';
 
@@ -31,6 +32,7 @@ export default function App() {
   // PDF Preview & AI Summary Modal State
   const [previewResource, setPreviewResource] = useState(null);
   const [summaryResource, setSummaryResource] = useState(null);
+  const [quizResource, setQuizResource] = useState(null);
 
   // Pre-warm backend and sync state if user navigates back/forward in history
   useEffect(() => {
@@ -78,6 +80,7 @@ export default function App() {
           <ResourcesPage 
             onSelectResource={(res) => setPreviewResource(res)}
             onOpenSummary={(res) => setSummaryResource(res)}
+            onOpenQuiz={(res) => setQuizResource(res)}
           />
         )}
         {currentPage === 'pyqs' && (
@@ -133,6 +136,17 @@ export default function App() {
           onClose={() => setSummaryResource(null)}
           onOpenPdf={(res) => {
             setSummaryResource(null);
+            setPreviewResource(res);
+          }}
+        />
+      )}
+
+      {quizResource && (
+        <QuizModal
+          resource={quizResource}
+          onClose={() => setQuizResource(null)}
+          onOpenPdf={(res) => {
+            setQuizResource(null);
             setPreviewResource(res);
           }}
         />

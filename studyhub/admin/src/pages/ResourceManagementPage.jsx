@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { adminApi } from '../services/adminApi';
+import QuizGeneratorModal from '../components/QuizGeneratorModal';
 import { 
   BookOpen, Plus, Search, Filter, Trash2, Edit3, 
-  Upload, FileText, Download, CheckCircle, AlertCircle, X, RefreshCw, HardDrive
+  Upload, FileText, Download, CheckCircle, AlertCircle, X, RefreshCw, HardDrive, Sparkles
 } from 'lucide-react';
 
 export default function ResourceManagementPage() {
@@ -24,6 +25,8 @@ export default function ResourceManagementPage() {
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [editingResource, setEditingResource] = useState(null);
   const [replacingResource, setReplacingResource] = useState(null);
+  const [quizResource, setQuizResource] = useState(null);
+  const [quizMap, setQuizMap] = useState({});
   const [resourceToDelete, setResourceToDelete] = useState(null);
 
   // Upload Form State
@@ -47,7 +50,7 @@ export default function ResourceManagementPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [resList, subList, storageRes] = await Promise.all([
+      const [resList, subList, storageRes, quizListRes] = await Promise.all([
         adminApi.getResources({
           year: selectedYear,
           department: selectedDept,
@@ -56,8 +59,16 @@ export default function ResourceManagementPage() {
           search
         }),
         adminApi.getSubjects(),
-        adminApi.getStorageStatus().catch(() => null)
+        adminApi.getStorageStatus().catch(() => null),
+        adminApi.getQuizzes().catch(() => null)
       ]);
+      if (quizListRes && quizListRes.success && Array.isArray(quizListRes.quizzes)) {
+        const map = {};
+        for (const q of quizListRes.quizzes) {
+          map[q.resource_id] = q;
+        }
+        setQuizMap(map);
+      }
       if (storageRes && storageRes.success && storageRes.storage) {
         setStorageInfo(storageRes.storage);
       }
@@ -416,6 +427,20 @@ export default function ResourceManagementPage() {
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => setQuizResource(res)}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-colors border whitespace-nowrap ${
+                            quizMap[res.id]
+                              ? quizMap[res.id].is_published
+                                ? 'bg-sage/15 border-sage/40 text-sage-dark hover:bg-sage/25'
+                                : 'bg-amber-500/15 border-amber-500/40 text-amber-900'
+                              : 'bg-white border-[#CBD5CE] text-forest/70 hover:text-sage hover:border-sage/50'
+                          }`}
+                          title={quizMap[res.id] ? 'Review or Edit AI Quiz' : 'Generate AI Quiz from this PDF'}
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          {quizMap[res.id] ? `${quizMap[res.id].question_count}Q Quiz` : 'AI Quiz'}
+                        </button>
                         <button
                           onClick={() => setEditingResource({ ...res })}
                           className="p-1.5 text-forest/60 hover:text-sage hover:bg-palesage rounded-lg transition-colors"
@@ -823,6 +848,15 @@ export default function ResourceManagementPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* MODAL 5: AI UNIT QUIZ GENERATOR & REVIEW */}
+      {quizResource && (
+        <QuizGeneratorModal
+          resource={quizResource}
+          onClose={() => setQuizResource(null)}
+          onSaved={loadData}
+        />
       )}
 
     </div>

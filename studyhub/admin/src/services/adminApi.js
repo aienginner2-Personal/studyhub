@@ -225,5 +225,46 @@ export const adminApi = {
       headers: getAdminHeaders()
     });
     return handleResponse(res);
+  },
+
+  // Unit-Wise AI Quiz Management
+  async getQuizzes() {
+    const res = await fetch(`${API_BASE}/admin/quizzes`, {
+      headers: getAdminHeaders()
+    });
+    return handleResponse(res);
+  },
+
+  async getQuizByResource(resourceId) {
+    const res = await fetch(`${API_BASE}/admin/quizzes/resources/${resourceId}`, {
+      headers: getAdminHeaders()
+    });
+    return handleResponse(res);
+  },
+
+  async generateQuiz(resourceId, questionCount = 10) {
+    const res = await fetch(`${API_BASE}/admin/quizzes/resources/${resourceId}/generate`, {
+      method: 'POST',
+      headers: getAdminHeaders(),
+      body: JSON.stringify({ questionCount })
+    });
+    return handleResponse(res);
+  },
+
+  async updateQuiz(resourceId, payload) {
+    const res = await fetch(`${API_BASE}/admin/quizzes/resources/${resourceId}`, {
+      method: 'PUT',
+      headers: getAdminHeaders(),
+      body: JSON.stringify(payload)
+    });
+    return handleResponse(res);
+  },
+
+  async deleteQuiz(resourceId) {
+    const res = await fetch(`${API_BASE}/admin/quizzes/resources/${resourceId}`, {
+      method: 'DELETE',
+      headers: getAdminHeaders()
+    });
+    return handleResponse(res);
   }
 };

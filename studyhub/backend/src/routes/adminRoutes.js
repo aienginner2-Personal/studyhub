@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const adminController = require('../controllers/adminController');
+const quizController = require('../controllers/quizController');
 const { verifyAdminToken } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 
@@ -41,5 +42,12 @@ router.put('/profile', adminController.updateAdminProfile);
 // 8. Cloud Storage Status & Neon -> Cloudflare R2 Migration
 router.get('/storage/status', adminController.getStorageStatus);
 router.post('/storage/migrate-r2', adminController.migrateNeonToR2);
+
+// 9. Unit-Wise AI Quiz Generation & Management
+router.get('/quizzes', quizController.adminListQuizzes);
+router.get('/quizzes/resources/:resourceId', quizController.adminGetQuizByResource);
+router.post('/quizzes/resources/:resourceId/generate', quizController.adminGenerateQuiz);
+router.put('/quizzes/resources/:resourceId', quizController.adminUpdateQuiz);
+router.delete('/quizzes/resources/:resourceId', quizController.adminDeleteQuiz);
 
 module.exports = router;

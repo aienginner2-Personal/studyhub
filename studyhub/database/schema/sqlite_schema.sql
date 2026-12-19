@@ -199,3 +199,42 @@ CREATE TABLE IF NOT EXISTS student_summary_reads (
 );
 
 CREATE INDEX IF NOT EXISTS idx_student_summary_reads_student ON student_summary_reads(student_id);
+
+CREATE TABLE IF NOT EXISTS resource_quizzes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    resource_id TEXT UNIQUE NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    subject_id TEXT,
+    subject_name TEXT,
+    subject_code TEXT,
+    unit_number INTEGER CHECK (unit_number BETWEEN 1 AND 5),
+    questions_json TEXT NOT NULL,
+    question_count INTEGER DEFAULT 10,
+    model_used TEXT,
+    is_published INTEGER DEFAULT 1,
+    created_by TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_resource_quizzes_resource ON resource_quizzes(resource_id);
+CREATE INDEX IF NOT EXISTS idx_resource_quizzes_published ON resource_quizzes(is_published);
+
+CREATE TABLE IF NOT EXISTS student_quiz_attempts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    quiz_id INTEGER NOT NULL REFERENCES resource_quizzes(id) ON DELETE CASCADE,
+    resource_id TEXT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+    subject_code TEXT,
+    subject_name TEXT,
+    unit_number INTEGER,
+    score INTEGER NOT NULL,
+    total_questions INTEGER NOT NULL,
+    accuracy_percent INTEGER NOT NULL,
+    answers_json TEXT,
+    points_awarded INTEGER DEFAULT 0,
+    completed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_quiz_attempts_student ON student_quiz_attempts(student_id, completed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_quiz_attempts_quiz ON student_quiz_attempts(quiz_id);

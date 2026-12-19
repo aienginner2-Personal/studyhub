@@ -411,6 +411,51 @@ async function initializePostgresSchemaAndSeeds(pool) {
     }
 
     console.log('✅ Student dashboard & AI summary tables verified in PostgreSQL.');
+
+    // Guarantee Unit-Wise AI Quiz tables exist
+    try {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS resource_quizzes (
+          id SERIAL PRIMARY KEY,
+          resource_id VARCHAR(50) UNIQUE NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+          title VARCHAR(255) NOT NULL,
+          subject_id VARCHAR(50),
+          subject_name VARCHAR(150),
+          subject_code VARCHAR(50),
+          unit_number INT CHECK (unit_number BETWEEN 1 AND 5),
+          questions_json TEXT NOT NULL,
+          question_count INT DEFAULT 10,
+          model_used VARCHAR(80),
+          is_published BOOLEAN DEFAULT TRUE,
+          created_by VARCHAR(50),
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS student_quiz_attempts (
+          id SERIAL PRIMARY KEY,
+          student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+          quiz_id INT NOT NULL REFERENCES resource_quizzes(id) ON DELETE CASCADE,
+          resource_id VARCHAR(50) NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+          subject_code VARCHAR(50),
+          subject_name VARCHAR(150),
+          unit_number INT,
+          score INT NOT NULL,
+          total_questions INT NOT NULL,
+          accuracy_percent INT NOT NULL,
+          answers_json TEXT,
+          points_awarded INT DEFAULT 0,
+          completed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await pool.query('CREATE INDEX IF NOT EXISTS idx_resource_quizzes_resource ON resource_quizzes(resource_id)');
+      await pool.query('CREATE INDEX IF NOT EXISTS idx_resource_quizzes_published ON resource_quizzes(is_published)');
+      await pool.query('CREATE INDEX IF NOT EXISTS idx_quiz_attempts_student ON student_quiz_attempts(student_id, completed_at DESC)');
+      console.log('✅ Unit-wise AI quiz tables verified in PostgreSQL.');
+    } catch (quizTblErr) {
+      console.warn('Notice ensuring AI quiz tables in PostgreSQL:', quizTblErr.message);
+    }
   } catch (trackTblErr) {
     console.warn('Notice ensuring student dashboard tracking tables in PostgreSQL:', trackTblErr.message);
   }
