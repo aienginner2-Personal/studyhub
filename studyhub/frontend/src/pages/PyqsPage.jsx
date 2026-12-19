@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import TiltCard from '../components/TiltCard';
 import { 
   HelpCircle, Download, Eye, Calendar, BookOpen, 
   Search, CheckCircle, FileText, Sparkles
@@ -74,13 +75,14 @@ export default function PyqsPage({ onSelectResource, onOpenSummary }) {
     <div className="space-y-8 animate-fadeIn pb-16">
       
       {/* Header Banner */}
-      <div className="bg-palesage/60 rounded-3xl p-6 sm:p-10 border border-[#CBD5CE]/50">
-        <div className="max-w-3xl space-y-3">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-terracotta/15 text-xs font-semibold text-terracotta-dark">
+      <div className="relative overflow-hidden glass-3d rounded-[2rem] p-6 sm:p-10">
+        <div aria-hidden="true" className="absolute -top-16 -right-16 w-56 h-56 rounded-full bg-terracotta/15 blur-3xl pointer-events-none" />
+        <div className="relative max-w-3xl space-y-3">
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/85 border border-terracotta/25 text-xs font-bold text-terracotta-dark shadow-xs">
             <HelpCircle className="w-3.5 h-3.5 text-terracotta" />
             University Question Archive
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-forest tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-display font-extrabold text-forest tracking-tight">
             Previous Year Question Papers (PYQs)
           </h1>
           <p className="text-sm sm:text-base text-forest/75 leading-relaxed">
@@ -90,7 +92,7 @@ export default function PyqsPage({ onSelectResource, onOpenSummary }) {
       </div>
 
       {/* Filter Bar */}
-      <div className="p-5 rounded-2xl bg-white border border-[#CBD5CE]/60 space-y-4">
+      <div className="p-5 sm:p-6 rounded-3xl glass-3d space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
           
           {/* Exam Year Filter */}
@@ -192,9 +194,10 @@ export default function PyqsPage({ onSelectResource, onOpenSummary }) {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {pyqs.map((paper) => (
-              <div
+              <TiltCard
                 key={paper.id}
-                className="p-5 rounded-2xl bg-white border border-[#CBD5CE]/60 flex flex-col justify-between hover:border-terracotta/50 hover:shadow-md transition-all"
+                maxTilt={4}
+                className="p-5 rounded-3xl surface-3d flex flex-col justify-between"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -238,18 +241,18 @@ export default function PyqsPage({ onSelectResource, onOpenSummary }) {
                 <div className="pt-4 mt-3 border-t border-[#CBD5CE]/40 flex flex-wrap items-center justify-between gap-2">
                   <button
                     onClick={() => onSelectResource(paper)}
-                    className="px-2.5 py-1.5 rounded-lg bg-palesage hover:bg-palesage/80 border border-[#CBD5CE] text-xs font-medium text-forest flex items-center gap-1 transition-colors"
+                    className="px-2.5 py-1.5 rounded-xl btn-3d-light text-xs font-bold text-forest flex items-center gap-1"
                   >
-                    <Eye className="w-3.5 h-3.5" />
+                    <Eye className="w-3.5 h-3.5 text-sage" />
                     Preview
                   </button>
                   {onOpenSummary && (
                     <button
                       onClick={() => onOpenSummary(paper)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors border ${
+                      className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 transition-all border ${
                         cachedSummaryIds.has(paper.id)
-                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-900 hover:bg-amber-500/25'
-                          : 'bg-white border-sage/40 text-sage-dark hover:bg-sage/10'
+                          ? 'bg-amber-500/15 border-amber-500/50 text-amber-900 shadow-[0_3px_0_rgba(217,119,6,0.22)] hover:-translate-y-0.5'
+                          : 'btn-3d-light text-sage-dark border-sage/40'
                       }`}
                       title="Analyze this PYQ with Gemini AI"
                     >
@@ -259,13 +262,13 @@ export default function PyqsPage({ onSelectResource, onOpenSummary }) {
                   )}
                   <button
                     onClick={() => handleDownload(paper)}
-                    className="px-3 py-1.5 rounded-lg bg-sage hover:bg-sage-dark text-alabaster text-xs font-semibold flex items-center gap-1 transition-colors shadow-xs"
+                    className="px-3 py-1.5 rounded-xl btn-3d-sage text-xs font-bold flex items-center gap-1"
                   >
                     <Download className="w-3.5 h-3.5" />
                     PDF
                   </button>
                 </div>
-              </div>
+              </TiltCard>
             ))}
           </div>
         )}

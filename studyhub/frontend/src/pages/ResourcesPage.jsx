@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import TiltCard from '../components/TiltCard';
 import { 
   Search, BookOpen, Download, Eye, Filter, Calendar, 
   Layers, CheckCircle, Clock, FileText, ChevronRight, Info, X, ExternalLink, Sparkles, Trophy
@@ -149,13 +150,14 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary, onOpenQ
     <div className="space-y-8 animate-fadeIn pb-16">
       
       {/* Page Header */}
-      <div className="bg-palesage/60 rounded-3xl p-6 sm:p-10 border border-[#CBD5CE]/50">
-        <div className="max-w-3xl space-y-3">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage/15 text-xs font-semibold text-sage-dark">
-            <BookOpen className="w-3.5 h-3.5" />
+      <div className="relative overflow-hidden glass-3d rounded-[2rem] p-6 sm:p-10">
+        <div aria-hidden="true" className="absolute -top-16 -right-16 w-56 h-56 rounded-full bg-sage/15 blur-3xl pointer-events-none" />
+        <div className="relative max-w-3xl space-y-3">
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/85 border border-sage/25 text-xs font-bold text-sage-dark shadow-xs">
+            <BookOpen className="w-3.5 h-3.5 text-sage" />
             Curriculum Resources
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-forest tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-display font-extrabold text-forest tracking-tight">
             Academic Study Materials
           </h1>
           <p className="text-sm sm:text-base text-forest/75 leading-relaxed">
@@ -189,10 +191,10 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary, onOpenQ
                   setSelectedYear(String(yearNum));
                   setSelectedSubject('all');
                 }}
-                className={`p-4 rounded-2xl text-left border transition-all ${
+                className={`p-4 rounded-2xl text-left transition-all ${
                   isSelected
-                    ? 'bg-sage text-alabaster border-sage shadow-md scale-[1.01]'
-                    : 'bg-white text-forest border-[#CBD5CE]/60 hover:bg-palesage/60'
+                    ? 'btn-3d-sage scale-[1.01]'
+                    : 'btn-3d-light text-forest'
                 }`}
               >
                 <div className="text-lg font-bold">
@@ -214,7 +216,7 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary, onOpenQ
       </div>
 
       {/* 2. SECONDARY FILTERS: Branch, Category, Subject, Search */}
-      <div className="p-5 rounded-2xl bg-white border border-[#CBD5CE]/60 space-y-4">
+      <div className="p-5 sm:p-6 rounded-3xl glass-3d space-y-4">
         
         {/* Branch Filter Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#CBD5CE]/40">
@@ -315,10 +317,10 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary, onOpenQ
               <button
                 key={u.value}
                 onClick={() => setSelectedUnit(u.value)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
                   active
-                    ? 'bg-sage text-alabaster border-sage shadow-xs'
-                    : 'bg-alabaster text-forest/80 border-[#CBD5CE] hover:bg-palesage hover:text-forest'
+                    ? 'btn-3d-sage'
+                    : 'btn-3d-light text-forest/80'
                 }`}
               >
                 {u.label}
@@ -403,9 +405,10 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary, onOpenQ
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {resources.map((res) => (
-              <div
+              <TiltCard
                 key={res.id}
-                className="p-5 rounded-2xl bg-white border border-[#CBD5CE]/60 flex flex-col justify-between hover:shadow-md hover:border-sage/50 transition-all duration-200"
+                maxTilt={4}
+                className="p-5 rounded-3xl surface-3d flex flex-col justify-between"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -454,18 +457,18 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary, onOpenQ
                 <div className="pt-4 mt-3 border-t border-[#CBD5CE]/40 flex flex-wrap items-center justify-between gap-2">
                   <button
                     onClick={() => onSelectResource(res)}
-                    className="px-2.5 py-1.5 rounded-lg bg-palesage hover:bg-palesage/80 border border-[#CBD5CE] text-xs font-medium text-forest flex items-center gap-1 transition-colors"
+                    className="px-2.5 py-1.5 rounded-xl btn-3d-light text-xs font-bold text-forest flex items-center gap-1"
                   >
-                    <Eye className="w-3.5 h-3.5" />
+                    <Eye className="w-3.5 h-3.5 text-sage" />
                     Preview
                   </button>
                   {onOpenSummary && (
                     <button
                       onClick={() => onOpenSummary(res)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors border ${
+                      className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 transition-all border ${
                         cachedSummaryIds.has(res.id)
-                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-900 hover:bg-amber-500/25'
-                          : 'bg-white border-sage/40 text-sage-dark hover:bg-sage/10'
+                          ? 'bg-amber-500/15 border-amber-500/50 text-amber-900 shadow-[0_3px_0_rgba(217,119,6,0.22)] hover:-translate-y-0.5'
+                          : 'btn-3d-light text-sage-dark border-sage/40'
                       }`}
                       title={cachedSummaryIds.has(res.id) ? 'Instant cached AI Summary ready!' : 'Summarize this PDF with AI'}
                     >
@@ -475,7 +478,7 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary, onOpenQ
                   )}
                   <button
                     onClick={() => handleDownload(res)}
-                    className="px-2.5 py-1.5 rounded-lg bg-sage hover:bg-sage-dark text-alabaster text-xs font-semibold flex items-center gap-1 transition-colors"
+                    className="px-2.5 py-1.5 rounded-xl btn-3d-sage text-xs font-bold flex items-center gap-1"
                   >
                     <Download className="w-3.5 h-3.5" />
                     PDF
@@ -484,13 +487,13 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary, onOpenQ
                 {onOpenQuiz && quizMap[res.id] && (
                   <button
                     onClick={() => onOpenQuiz(res)}
-                    className="mt-2.5 w-full py-2 px-3 rounded-xl bg-terracotta/12 hover:bg-terracotta text-terracotta-dark hover:text-white border border-terracotta/35 text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+                    className="mt-3 w-full py-2 px-3 rounded-xl btn-3d-terra text-xs font-bold flex items-center justify-center gap-1.5"
                   >
                     <Trophy className="w-3.5 h-3.5" />
                     Take {res.unit_number ? `Unit ${res.unit_number} ` : ''}Quiz ({quizMap[res.id].question_count} MCQs)
                   </button>
                 )}
-              </div>
+              </TiltCard>
             ))}
           </div>
         )}

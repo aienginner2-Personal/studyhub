@@ -1,19 +1,26 @@
 import React from 'react';
-import { BookOpen, Target, Users, Mail, Shield, Sparkles, CheckCircle2, MessageCircle, ExternalLink, GraduationCap, Award } from 'lucide-react';
+import TiltCard from '../components/TiltCard';
+import ScrollReveal from '../components/ScrollReveal';
+import { BookOpen, Target, Users, Mail, Shield, Sparkles, CheckCircle2, MessageCircle, ExternalLink, GraduationCap } from 'lucide-react';
 
 export default function AboutPage() {
   return (
     <div className="space-y-12 animate-fadeIn pb-16">
       
       {/* Header Banner */}
-      <div className="bg-palesage/60 rounded-3xl p-6 sm:p-12 border border-[#CBD5CE]/50 text-center">
-        <div className="max-w-3xl mx-auto space-y-4">
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-sage/15 text-xs font-semibold text-sage-dark">
-            <BookOpen className="w-3.5 h-3.5" />
+      <div className="relative overflow-hidden glass-3d rounded-[2rem] p-6 sm:p-12 text-center">
+        <div aria-hidden="true" className="absolute -top-20 left-10 w-60 h-60 rounded-full bg-sage/12 blur-3xl pointer-events-none" />
+        <div aria-hidden="true" className="absolute -bottom-20 right-10 w-60 h-60 rounded-full bg-terracotta/12 blur-3xl pointer-events-none" />
+        <div className="relative max-w-3xl mx-auto space-y-4">
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/85 border border-sage/25 text-xs font-bold text-sage-dark shadow-xs">
+            <BookOpen className="w-3.5 h-3.5 text-sage" />
             About StudyHub
           </div>
-          <h1 className="text-3xl sm:text-5xl font-extrabold text-forest tracking-tight">
-            Academic Excellence for B.Tech Engineers
+          <h1 className="text-3xl sm:text-5xl font-display font-extrabold text-forest tracking-tight">
+            Academic Excellence for{' '}
+            <span className="bg-gradient-to-r from-sage-dark to-terracotta bg-clip-text text-transparent">
+              B.Tech Engineers
+            </span>
           </h1>
           <p className="text-base text-forest/75 leading-relaxed">
             StudyHub was architected to eliminate academic friction, fragmented study groups, and lost Drive links by providing a single, verified curriculum repository for <strong>BSACET, Mathura</strong> students.
@@ -22,16 +29,16 @@ export default function AboutPage() {
       </div>
 
       {/* Student Leadership & Creator Card */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-white border border-[#CBD5CE]/60 shadow-xs space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#CBD5CE]/40">
+      <TiltCard maxTilt={3} className="p-6 sm:p-8 rounded-3xl surface-3d space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#CBD5CE]/50">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-forest text-alabaster flex items-center justify-center font-bold text-xl shadow-sm border border-sage/30">
+            <div className="w-14 h-14 rounded-2xl icon-cube-forest text-alabaster flex items-center justify-center font-display font-extrabold text-xl shrink-0">
               AS
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl sm:text-2xl font-bold text-forest">Abhishek Sharma</h2>
-                <span className="px-2.5 py-0.5 rounded-full bg-sage/15 text-sage font-bold text-xs tracking-wide">
+                <h2 className="text-xl sm:text-2xl font-display font-bold text-forest">Abhishek Sharma</h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-sage/15 text-sage-dark font-bold text-xs tracking-wide border border-sage/25">
                   Technical Head
                 </span>
               </div>
@@ -45,7 +52,7 @@ export default function AboutPage() {
             href="https://chat.whatsapp.com/F9T0nPO4T1pKmJAjcXxi3R"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#25D366] hover:bg-[#20ba59] text-white font-semibold text-xs shadow-sm hover:shadow transition-all shrink-0"
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl btn-3d-wa font-bold text-xs shrink-0"
           >
             <MessageCircle className="w-4 h-4" />
             <span>Join BSACET WhatsApp Group</span>
@@ -74,30 +81,32 @@ export default function AboutPage() {
             </p>
           </div>
         </div>
-      </div>
+      </TiltCard>
 
       {/* Mission & Vision Section */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        <div className="p-8 rounded-3xl bg-white border border-[#CBD5CE]/60 space-y-4">
-          <div className="w-12 h-12 rounded-2xl bg-sage/15 text-sage flex items-center justify-center">
-            <Target className="w-6 h-6" />
-          </div>
-          <h2 className="text-xl font-bold text-forest">Our Core Mission</h2>
-          <p className="text-sm text-forest/70 leading-relaxed">
-            To provide every B.Tech Computer Science and Artificial Intelligence student at BSACET with instant, organized, and verified access to curriculum study materials, laboratory manuals, assignment guidelines, and university exam papers.
-          </p>
-        </div>
+      <ScrollReveal>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <TiltCard maxTilt={5} className="p-8 rounded-3xl surface-3d space-y-4">
+            <div className="w-12 h-12 rounded-2xl icon-cube-sage text-alabaster flex items-center justify-center">
+              <Target className="w-6 h-6" />
+            </div>
+            <h2 className="text-xl font-display font-bold text-forest">Our Core Mission</h2>
+            <p className="text-sm text-forest/70 leading-relaxed">
+              To provide every B.Tech Computer Science and Artificial Intelligence student at BSACET with instant, organized, and verified access to curriculum study materials, laboratory manuals, assignment guidelines, and university exam papers.
+            </p>
+          </TiltCard>
 
-        <div className="p-8 rounded-3xl bg-white border border-[#CBD5CE]/60 space-y-4">
-          <div className="w-12 h-12 rounded-2xl bg-terracotta/15 text-terracotta flex items-center justify-center">
-            <Sparkles className="w-6 h-6" />
-          </div>
-          <h2 className="text-xl font-bold text-forest">Our Academic Vision</h2>
-          <p className="text-sm text-forest/70 leading-relaxed">
-            To become the premier departmental knowledge base where students and faculty seamlessly contribute notes, share solutions, and elevate semester results with zero distractions and full data security.
-          </p>
+          <TiltCard maxTilt={5} className="p-8 rounded-3xl surface-3d space-y-4">
+            <div className="w-12 h-12 rounded-2xl icon-cube-terra text-white flex items-center justify-center">
+              <Sparkles className="w-6 h-6" />
+            </div>
+            <h2 className="text-xl font-display font-bold text-forest">Our Academic Vision</h2>
+            <p className="text-sm text-forest/70 leading-relaxed">
+              To become the premier departmental knowledge base where students and faculty seamlessly contribute notes, share solutions, and elevate semester results with zero distractions and full data security.
+            </p>
+          </TiltCard>
         </div>
-      </div>
+      </ScrollReveal>
 
       {/* Target Students */}
       <div className="p-8 rounded-3xl bg-palesage border border-[#CBD5CE]/60 space-y-6">
@@ -154,7 +163,7 @@ export default function AboutPage() {
       </div>
 
       {/* Contact & Support */}
-      <div className="p-8 rounded-3xl bg-forest text-alabaster space-y-4">
+      <div className="p-8 rounded-3xl bg-gradient-to-br from-forest via-[#24382D] to-sage-deeper text-alabaster space-y-4 shadow-3d-float">
         <div className="flex items-center gap-2.5">
           <Mail className="w-5 h-5 text-sage-light" />
           <h2 className="text-xl font-bold">Contact &amp; Administration</h2>

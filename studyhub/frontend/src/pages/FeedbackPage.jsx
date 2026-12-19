@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import TiltCard from '../components/TiltCard';
 import { 
   MessageSquare, Star, Send, CheckCircle2, AlertCircle, 
   Table, Sparkles, ShieldCheck, MessageCircle, ExternalLink 
@@ -79,13 +80,14 @@ export default function FeedbackPage() {
     <div className="space-y-8 animate-fadeIn pb-16">
       
       {/* Header Banner */}
-      <div className="bg-palesage/60 rounded-3xl p-6 sm:p-10 border border-[#CBD5CE]/50 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="max-w-2xl space-y-3">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage/15 text-xs font-semibold text-sage-dark">
-            <MessageSquare className="w-3.5 h-3.5" />
+      <div className="relative overflow-hidden glass-3d rounded-[2rem] p-6 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div aria-hidden="true" className="absolute -top-16 -right-16 w-56 h-56 rounded-full bg-[#25D366]/12 blur-3xl pointer-events-none" />
+        <div className="relative max-w-2xl space-y-3">
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/85 border border-sage/25 text-xs font-bold text-sage-dark shadow-xs">
+            <MessageSquare className="w-3.5 h-3.5 text-sage" />
             Continuous Quality Improvement
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-forest tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-display font-extrabold text-forest tracking-tight">
             Student Feedback &amp; Note Requests
           </h1>
           <p className="text-sm sm:text-base text-forest/75 leading-relaxed">
@@ -97,7 +99,7 @@ export default function FeedbackPage() {
           href="https://chat.whatsapp.com/F9T0nPO4T1pKmJAjcXxi3R"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#25D366] hover:bg-[#20ba59] text-white font-semibold text-xs shadow-sm hover:shadow transition-all shrink-0"
+          className="relative inline-flex items-center gap-2 px-5 py-3 rounded-2xl btn-3d-wa font-bold text-xs shrink-0"
         >
           <MessageCircle className="w-4 h-4" />
           <span>Join WhatsApp Group</span>
@@ -109,7 +111,7 @@ export default function FeedbackPage() {
         
         {/* Left 2 Cols: Feedback Form */}
         <div className="lg:col-span-2">
-          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-[#CBD5CE]/60 shadow-xs space-y-6">
+          <div className="p-6 sm:p-8 rounded-3xl surface-3d space-y-6">
             
             <div className="border-b border-[#CBD5CE]/40 pb-4">
               <h2 className="text-xl font-bold text-forest">Submit Your Feedback</h2>
@@ -247,7 +249,7 @@ export default function FeedbackPage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full py-3 px-6 rounded-xl bg-sage hover:bg-sage-dark text-alabaster font-semibold text-sm shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full py-3.5 px-6 rounded-xl btn-3d-sage font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Send className="w-4 h-4" />
                 {isSubmitting ? 'Sending Submission...' : 'Submit Feedback'}
@@ -262,13 +264,13 @@ export default function FeedbackPage() {
         <div className="space-y-6">
 
           {/* Official WhatsApp Group Card */}
-          <div className="p-6 rounded-3xl bg-[#25D366]/10 border border-[#25D366]/30 space-y-4">
+          <TiltCard maxTilt={5} className="p-6 rounded-3xl glass-3d border-[#25D366]/35 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-[#25D366] text-white flex items-center justify-center shadow-xs shrink-0">
+              <div className="w-11 h-11 rounded-2xl btn-3d-wa flex items-center justify-center shrink-0">
                 <MessageCircle className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="font-bold text-forest text-base leading-tight">BSACET WhatsApp Group</h3>
+                <h3 className="font-display font-bold text-forest text-base leading-tight">BSACET WhatsApp Group</h3>
                 <p className="text-[11px] text-forest/70 font-semibold mt-0.5">Instant Doubt &amp; Note Requests</p>
               </div>
             </div>
@@ -281,19 +283,19 @@ export default function FeedbackPage() {
               href="https://chat.whatsapp.com/F9T0nPO4T1pKmJAjcXxi3R"
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full py-3 px-4 rounded-xl bg-[#25D366] hover:bg-[#20ba59] text-white font-semibold text-xs shadow-xs hover:shadow transition-all flex items-center justify-center gap-2"
+              className="w-full py-3 px-4 rounded-xl btn-3d-wa font-bold text-xs flex items-center justify-center gap-2"
             >
               <MessageCircle className="w-4 h-4" />
               <span>Join BSACET WhatsApp Community</span>
               <ExternalLink className="w-3.5 h-3.5 opacity-90" />
             </a>
-          </div>
+          </TiltCard>
           
-          <div className="p-6 rounded-3xl bg-palesage border border-[#CBD5CE]/60 space-y-4">
-            <div className="w-10 h-10 rounded-xl bg-sage text-alabaster flex items-center justify-center">
+          <TiltCard maxTilt={4} className="p-6 rounded-3xl surface-3d space-y-4">
+            <div className="w-10 h-10 rounded-xl icon-cube-sage text-alabaster flex items-center justify-center">
               <Table className="w-5 h-5" />
             </div>
-            <h3 className="font-bold text-forest text-base">Google Sheets Integration</h3>
+            <h3 className="font-display font-bold text-forest text-base">Google Sheets Integration</h3>
             <p className="text-xs text-forest/70 leading-relaxed">
               When you submit this form, our secure backend directly communicates with Google Sheets API v4 using authenticated Service Account credentials.
             </p>
@@ -304,9 +306,9 @@ export default function FeedbackPage() {
               </div>
               <p>Google API private keys and credentials are never exposed in frontend browser code.</p>
             </div>
-          </div>
+          </TiltCard>
 
-          <div className="p-6 rounded-3xl bg-white border border-[#CBD5CE]/60 space-y-3">
+          <div className="p-6 rounded-3xl surface-3d space-y-3">
             <h4 className="font-bold text-forest text-sm">Response Time</h4>
             <p className="text-xs text-forest/70 leading-relaxed">
               Note requests and report inquiries are reviewed by department leads and student coordinators within 24 to 48 hours.

@@ -1,14 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { 
-  Search, BookOpen, FileCheck, HelpCircle, Download, Eye, 
-  Users, TrendingUp, Sparkles, ArrowRight, ShieldCheck, FileText, CheckCircle2
+import Hero3DScene from '../components/Hero3DScene';
+import TiltCard from '../components/TiltCard';
+import ScrollReveal from '../components/ScrollReveal';
+import {
+  Search, BookOpen, FileCheck, HelpCircle, Download, Eye,
+  Users, TrendingUp, Sparkles, ArrowRight
 } from 'lucide-react';
 
 export default function HomePage({ onSelectResource, onNavigate }) {
   const { isAuthenticated, openAuthModal } = useAuth();
-  const [stats, setStats] = useState({ totalStudents: 0, totalResources: 0, totalDownloads: 0, totalVisits: 0 });
+  const [stats, setStats] = useState({ totalStudents: 0, totalResources: 0, totalDownloads: 0, totalPYQs: 0, totalVisits: 0 });
   const [latestResources, setLatestResources] = useState([]);
   const [popularResources, setPopularResources] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -58,347 +61,372 @@ export default function HomePage({ onSelectResource, onNavigate }) {
   };
 
   return (
-    <div className="space-y-16 animate-fadeIn pb-12">
-      
-      {/* 1. HERO SECTION */}
-      <section className="relative overflow-hidden pt-12 pb-16 md:py-20 bg-gradient-to-b from-palesage/50 to-alabaster rounded-3xl border border-[#CBD5CE]/50 px-6 sm:px-12 text-center">
-        <div className="max-w-4xl mx-auto space-y-6">
-          
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sage/10 border border-sage/20 text-xs font-semibold text-sage-dark">
-            <Sparkles className="w-3.5 h-3.5 text-sage" />
-            <span>Dedicated B.Tech Engineering Portal • CSE Core & CSE AI/ML</span>
-          </div>
+    <div className="space-y-16 sm:space-y-20 animate-fadeIn pb-10">
 
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-forest tracking-tight leading-tight">
-            Curated Study Notes, Lab Files &amp; Verified PYQs.
-          </h1>
+      {/* 1. SPLIT 3D HERO SECTION */}
+      <section className="relative overflow-hidden rounded-[2rem] glass-3d px-6 sm:px-10 lg:px-14 py-10 sm:py-14 lg:py-16">
+        {/* Soft Architectural Ambient Blobs */}
+        <div aria-hidden="true" className="absolute -top-24 -left-24 w-72 h-72 rounded-full bg-sage/12 blur-3xl pointer-events-none" />
+        <div aria-hidden="true" className="absolute -bottom-24 right-10 w-72 h-72 rounded-full bg-terracotta/12 blur-3xl pointer-events-none" />
 
-          <p className="text-base sm:text-lg text-forest/75 max-w-2xl mx-auto leading-relaxed">
-            One single, verified repository for lecture notes, practical files, important questions, and semester exam papers. Built exclusively for Computer Science &amp; Artificial Intelligence engineers.
-          </p>
+        <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-6 items-center">
 
-          {/* Quick Search Bar */}
-          <div className="max-w-xl mx-auto pt-2">
-            <form 
+          {/* Left Column: Copy, Search & Tactile Actions */}
+          <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/85 border border-sage/25 text-xs font-semibold text-sage-dark shadow-xs">
+              <Sparkles className="w-3.5 h-3.5 text-terracotta" />
+              <span>BSACET, Mathura • CSE Core &amp; AI/ML Portal</span>
+            </div>
+
+            <h1 className="text-4xl sm:text-5xl lg:text-[3.4rem] font-display font-extrabold text-forest tracking-tight leading-[1.1]">
+              Curated Notes, Lab Files &amp;{' '}
+              <span className="bg-gradient-to-r from-sage-dark via-sage to-terracotta bg-clip-text text-transparent">
+                Verified PYQs
+              </span>
+              .
+            </h1>
+
+            <p className="text-sm sm:text-base text-forest/75 max-w-xl mx-auto lg:mx-0 leading-relaxed">
+              One clean, fast repository for unit-wise lecture notes, practical manuals, and solved AKTU exam papers. Built for BSACET engineers with zero distractions.
+            </p>
+
+            {/* Elevated 3D Search Bar */}
+            <form
               onSubmit={(e) => {
                 e.preventDefault();
                 window.open(`/?page=resources&q=${encodeURIComponent(searchQuery)}`, '_blank');
               }}
-              className="flex items-center gap-2 p-1.5 rounded-2xl bg-white border border-[#CBD5CE] shadow-sm focus-within:ring-2 focus-within:ring-sage/40 focus-within:border-sage transition-all"
+              className="max-w-xl mx-auto lg:mx-0 flex items-center gap-2 p-2 rounded-2xl bg-white border border-[#CBD5CE] shadow-[0_12px_28px_-12px_rgba(28,38,33,0.18),0_3px_0_rgba(203,213,206,0.75)] focus-within:ring-2 focus-within:ring-sage/35 transition-all"
             >
-              <div className="pl-3 text-forest/40">
+              <div className="pl-2.5 text-sage">
                 <Search className="w-5 h-5" />
               </div>
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by subject, code (e.g. CS301), or topic..."
-                className="flex-1 py-2 text-sm text-forest placeholder:text-forest/40 bg-transparent focus:outline-none"
+                placeholder="Search subject, code (e.g. BEE101), or topic..."
+                className="flex-1 py-2 text-sm text-forest placeholder:text-forest/40 bg-transparent focus:outline-none min-w-0"
               />
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-sage hover:bg-sage-dark text-alabaster font-semibold text-sm shadow-xs transition-colors shrink-0"
+                className="px-5 py-2.5 rounded-xl btn-3d-sage font-bold text-xs sm:text-sm shrink-0"
               >
                 Search
               </button>
             </form>
+
+            {/* Tactile 3D Quick Action Pills */}
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
+              <a
+                href="/?page=resources"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl btn-3d-light text-xs font-bold text-forest"
+              >
+                <BookOpen className="w-4 h-4 text-sage" />
+                Browse Subject Notes
+              </a>
+              <a
+                href="/?page=resources&category=practical"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl btn-3d-light text-xs font-bold text-forest"
+              >
+                <FileCheck className="w-4 h-4 text-sage" />
+                Practical Lab Files
+              </a>
+              <a
+                href="/?page=pyqs"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl btn-3d-terra text-xs font-bold"
+              >
+                <HelpCircle className="w-4 h-4" />
+                University PYQs
+              </a>
+            </div>
           </div>
 
-          {/* Quick Action Badges */}
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <a
-              href="/?page=resources"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-palesage border border-sage/30 text-xs font-semibold text-forest hover:border-sage transition-all"
-            >
-              <BookOpen className="w-4 h-4 text-sage" />
-              Browse Subject Notes
-            </a>
-            <a
-              href="/?page=resources&category=practical"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-palesage border border-sage/30 text-xs font-semibold text-forest hover:border-sage transition-all"
-            >
-              <FileCheck className="w-4 h-4 text-sage" />
-              Practical Lab Files
-            </a>
-            <a
-              href="/?page=pyqs"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-palesage border border-terracotta/30 text-xs font-semibold text-forest hover:border-terracotta transition-all"
-            >
-              <HelpCircle className="w-4 h-4 text-terracotta" />
-              Solved University PYQs
-            </a>
+          {/* Right Column: Interactive 3D Floating Academic Showcase */}
+          <div className="lg:col-span-5">
+            <Hero3DScene
+              totalResources={stats.totalResources || 57}
+              totalPYQs={stats.totalPYQs || 17}
+            />
           </div>
 
         </div>
       </section>
 
-      {/* 2. STATS OVERVIEW BAR */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 rounded-2xl bg-palesage border border-[#CBD5CE]/50 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-sage/15 text-sage flex items-center justify-center shrink-0">
-            <Users className="w-6 h-6" />
-          </div>
+      {/* 2. 3D GLASS STATS OVERVIEW BAR */}
+      <ScrollReveal>
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          {[
+            { label: 'Registered Students', value: stats.totalStudents, icon: Users, cube: 'icon-cube-sage' },
+            { label: 'Study Materials', value: stats.totalResources, icon: BookOpen, cube: 'icon-cube-forest' },
+            { label: 'Document Downloads', value: stats.totalDownloads, icon: Download, cube: 'icon-cube-terra' },
+            { label: 'Total Portal Visits', value: stats.totalVisits, icon: TrendingUp, cube: 'icon-cube-sage' }
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <TiltCard key={item.label} maxTilt={5} className="rounded-2xl surface-3d p-5 flex items-center gap-4">
+                <div className={`w-12 h-12 rounded-2xl ${item.cube} text-alabaster flex items-center justify-center shrink-0`}>
+                  <Icon className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-2xl sm:text-3xl font-display font-extrabold text-forest leading-none">
+                    {isLoading ? '...' : item.value}
+                  </div>
+                  <div className="text-xs text-forest/65 font-medium mt-1 truncate">
+                    {item.label}
+                  </div>
+                </div>
+              </TiltCard>
+            );
+          })}
+        </section>
+      </ScrollReveal>
+
+      {/* 3. QUICK RESOURCE HUB — 3D TILT CARDS */}
+      <ScrollReveal>
+        <section className="space-y-5">
           <div>
-            <div className="text-2xl font-bold text-forest">{isLoading ? '...' : stats.totalStudents}</div>
-            <div className="text-xs text-forest/65 font-medium">Registered Students</div>
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-palesage border border-[#CBD5CE]/50 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-sage/15 text-sage flex items-center justify-center shrink-0">
-            <BookOpen className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="text-2xl font-bold text-forest">{isLoading ? '...' : stats.totalResources}</div>
-            <div className="text-xs text-forest/65 font-medium">Study Materials</div>
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-palesage border border-[#CBD5CE]/50 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-terracotta/15 text-terracotta flex items-center justify-center shrink-0">
-            <Download className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="text-2xl font-bold text-forest">{isLoading ? '...' : stats.totalDownloads}</div>
-            <div className="text-xs text-forest/65 font-medium">Document Downloads</div>
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-palesage border border-[#CBD5CE]/50 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-sage/15 text-sage flex items-center justify-center shrink-0">
-            <TrendingUp className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="text-2xl font-bold text-forest">{isLoading ? '...' : stats.totalVisits}</div>
-            <div className="text-xs text-forest/65 font-medium">Total Portal Visits</div>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. QUICK ACCESS THREE-COLUMN CARDS */}
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-2xl font-bold text-forest">Quick Resource Hub</h2>
-          <p className="text-sm text-forest/65">Direct access to the three highest-yield academic categories.</p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Notes Card */}
-          <div className="p-6 rounded-2xl bg-white border border-[#CBD5CE]/60 hover:shadow-md transition-shadow flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-sage text-alabaster flex items-center justify-center">
-                <BookOpen className="w-5 h-5" />
-              </div>
-              <h3 className="text-lg font-bold text-forest">Subject Notes</h3>
-              <p className="text-xs text-forest/70 leading-relaxed">
-                Handwritten and faculty-reviewed chapter notes covering all modules, dry-run algorithmic traces, and proofs.
-              </p>
-            </div>
-            <a
-              href="/?page=resources&category=notes"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold text-sage hover:text-sage-dark group"
-            >
-              <span>Explore Notes</span>
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </a>
-          </div>
-
-          {/* Practical Files Card */}
-          <div className="p-6 rounded-2xl bg-white border border-[#CBD5CE]/60 hover:shadow-md transition-shadow flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-sage text-alabaster flex items-center justify-center">
-                <FileCheck className="w-5 h-5" />
-              </div>
-              <h3 className="text-lg font-bold text-forest">Practical Files &amp; Labs</h3>
-              <p className="text-xs text-forest/70 leading-relaxed">
-                Lab manuals, verified code outputs in C, C++, Java, and Python, viva question banks, and complete experiment records.
-              </p>
-            </div>
-            <a
-              href="/?page=resources&category=practical"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold text-sage hover:text-sage-dark group"
-            >
-              <span>Explore Practicals</span>
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </a>
-          </div>
-
-          {/* PYQs Card */}
-          <div className="p-6 rounded-2xl bg-white border border-[#CBD5CE]/60 hover:shadow-md transition-shadow flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-terracotta text-alabaster flex items-center justify-center">
-                <HelpCircle className="w-5 h-5" />
-              </div>
-              <h3 className="text-lg font-bold text-forest">University PYQs</h3>
-              <p className="text-xs text-forest/70 leading-relaxed">
-                Year-wise Mid-Semester and End-Semester university exam question papers with full question bank classifications.
-              </p>
-            </div>
-            <a
-              href="/?page=pyqs"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold text-terracotta hover:text-terracotta-dark group"
-            >
-              <span>Browse PYQs</span>
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </a>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. LATEST UPLOADED MATERIALS */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-2xl font-bold text-forest">Recently Uploaded Documents</h2>
-            <p className="text-sm text-forest/65">Latest study notes and files added by faculty and admins.</p>
-          </div>
-          <a
-            href="/?page=resources"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs font-semibold text-sage hover:underline hidden sm:block"
-          >
-            View all resources &rarr;
-          </a>
-        </div>
-
-        {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className="h-48 rounded-2xl bg-palesage/60 border border-[#CBD5CE]/40 animate-pulse p-5" />
-            ))}
-          </div>
-        ) : latestResources.length === 0 ? (
-          <div className="p-8 rounded-3xl bg-white border border-[#CBD5CE]/60 text-center space-y-3">
-            <BookOpen className="w-8 h-8 text-forest/30 mx-auto" />
-            <p className="text-sm font-semibold text-forest">No documents uploaded in this view yet</p>
-            <p className="text-xs text-forest/65 max-w-md mx-auto">
-              Curriculum notes, lab experiments, and university question papers are organized by academic year.
+            <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-forest tracking-tight">
+              Quick Resource Hub
+            </h2>
+            <p className="text-sm text-forest/65 mt-1">
+              Direct access to the three highest-yield academic categories.
             </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <TiltCard maxTilt={6} className="p-6 sm:p-7 rounded-3xl surface-3d flex flex-col justify-between">
+              <div className="space-y-3.5">
+                <div className="w-12 h-12 rounded-2xl icon-cube-sage text-alabaster flex items-center justify-center">
+                  <BookOpen className="w-6 h-6" />
+                </div>
+                <h3 className="text-xl font-display font-bold text-forest">Subject Notes</h3>
+                <p className="text-xs sm:text-sm text-forest/70 leading-relaxed">
+                  Handwritten and faculty-reviewed chapter notes covering Units 1–5, dry-run traces, and formulas.
+                </p>
+              </div>
+              <a
+                href="/?page=resources&category=notes"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-6 inline-flex items-center gap-1.5 text-xs font-bold text-sage-dark hover:text-sage group"
+              >
+                <span>Explore Notes</span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </a>
+            </TiltCard>
+
+            <TiltCard maxTilt={6} className="p-6 sm:p-7 rounded-3xl surface-3d flex flex-col justify-between">
+              <div className="space-y-3.5">
+                <div className="w-12 h-12 rounded-2xl icon-cube-forest text-alabaster flex items-center justify-center">
+                  <FileCheck className="w-6 h-6" />
+                </div>
+                <h3 className="text-xl font-display font-bold text-forest">Practical Files &amp; Labs</h3>
+                <p className="text-xs sm:text-sm text-forest/70 leading-relaxed">
+                  Lab manuals, verified code outputs in C, Java, and Python, viva banks, and experiment records.
+                </p>
+              </div>
+              <a
+                href="/?page=resources&category=practical"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-6 inline-flex items-center gap-1.5 text-xs font-bold text-forest hover:text-sage-dark group"
+              >
+                <span>Explore Practicals</span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </a>
+            </TiltCard>
+
+            <TiltCard maxTilt={6} className="p-6 sm:p-7 rounded-3xl surface-3d flex flex-col justify-between">
+              <div className="space-y-3.5">
+                <div className="w-12 h-12 rounded-2xl icon-cube-terra text-white flex items-center justify-center">
+                  <HelpCircle className="w-6 h-6" />
+                </div>
+                <h3 className="text-xl font-display font-bold text-forest">University PYQs</h3>
+                <p className="text-xs sm:text-sm text-forest/70 leading-relaxed">
+                  Year-wise Mid-Semester and End-Semester AKTU exam question papers organized by semester.
+                </p>
+              </div>
+              <a
+                href="/?page=pyqs"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-6 inline-flex items-center gap-1.5 text-xs font-bold text-terracotta-dark hover:text-terracotta group"
+              >
+                <span>Browse PYQs</span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </a>
+            </TiltCard>
+          </div>
+        </section>
+      </ScrollReveal>
+
+      {/* 4. RECENTLY UPLOADED 3D CARDS */}
+      <ScrollReveal>
+        <section className="space-y-5">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-forest tracking-tight">
+                Recently Uploaded Documents
+              </h2>
+              <p className="text-sm text-forest/65 mt-1">
+                Latest study notes and files added to the BSACET repository.
+              </p>
+            </div>
             <a
               href="/?page=resources"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage hover:bg-sage-dark text-alabaster text-xs font-semibold"
+              className="px-3.5 py-2 rounded-xl btn-3d-light text-xs font-bold text-sage-dark hidden sm:inline-flex items-center gap-1"
             >
-              <span>Explore All Curriculum Resources</span>
+              <span>View all</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </a>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {latestResources.map((res) => (
-              <div
-                key={res.id}
-                className="p-5 rounded-2xl bg-palesage border border-[#CBD5CE]/50 flex flex-col justify-between hover:border-sage/50 transition-colors"
+
+          {isLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {[1, 2, 3].map((n) => (
+                <div key={n} className="h-48 rounded-3xl bg-palesage/70 border border-[#CBD5CE]/60 animate-pulse p-5" />
+              ))}
+            </div>
+          ) : latestResources.length === 0 ? (
+            <div className="p-10 rounded-3xl surface-3d text-center space-y-3">
+              <BookOpen className="w-8 h-8 text-forest/30 mx-auto" />
+              <p className="text-sm font-bold text-forest">No documents uploaded in this view yet</p>
+              <a
+                href="/?page=resources"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl btn-3d-sage text-xs font-bold"
               >
-                <div className="space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="px-2 py-0.5 rounded-md bg-white border border-[#CBD5CE] text-[10px] font-mono font-bold text-forest">
-                      {res.subject_code}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {res.badge && (
-                        <span className="px-2 py-0.5 rounded-full bg-terracotta/15 text-terracotta font-semibold text-[10px]">
-                          {res.badge}
-                        </span>
-                      )}
-                      <span className="px-2 py-0.5 rounded-full bg-sage/15 text-sage font-semibold text-[10px] uppercase">
-                        {res.category}
+                <span>Explore All Curriculum Resources</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {latestResources.map((res) => (
+                <TiltCard
+                  key={res.id}
+                  maxTilt={4}
+                  className="p-5 rounded-3xl surface-3d flex flex-col justify-between"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="px-2.5 py-0.5 rounded-lg bg-palesage border border-[#CBD5CE] text-[10px] font-mono font-bold text-forest">
+                        {res.subject_code}
                       </span>
+                      <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                        {res.unit_number && (
+                          <span className="px-2 py-0.5 rounded-full bg-forest text-alabaster font-mono font-bold text-[10px]">
+                            UNIT {res.unit_number}
+                          </span>
+                        )}
+                        {res.badge && (
+                          <span className="px-2 py-0.5 rounded-full bg-terracotta/15 text-terracotta-dark font-semibold text-[10px]">
+                            {res.badge}
+                          </span>
+                        )}
+                        <span className="px-2 py-0.5 rounded-full bg-sage/15 text-sage-dark font-bold text-[10px] uppercase">
+                          {res.category}
+                        </span>
+                      </div>
+                    </div>
+
+                    <h3 className="font-display font-bold text-forest text-sm sm:text-base line-clamp-2 leading-snug">
+                      {res.title}
+                    </h3>
+
+                    <p className="text-xs text-forest/70 line-clamp-2 leading-relaxed">
+                      {res.description || 'Complete syllabus coverage with essential questions.'}
+                    </p>
+
+                    <div className="flex items-center gap-2 text-[11px] text-forest/60 pt-0.5 font-mono">
+                      <span>Year {res.year}</span>
+                      <span>•</span>
+                      <span>Sem {res.semester}</span>
+                      <span>•</span>
+                      <span>{res.file_size}</span>
                     </div>
                   </div>
 
-                  <h3 className="font-bold text-forest text-sm line-clamp-2 leading-snug">
-                    {res.title}
-                  </h3>
-
-                  <p className="text-xs text-forest/70 line-clamp-2 leading-relaxed">
-                    {res.description || 'Complete syllabus coverage with essential questions.'}
-                  </p>
-
-                  <div className="flex items-center gap-2 text-[11px] text-forest/60 pt-1 font-mono">
-                    <span>Year {res.year}</span>
-                    <span>•</span>
-                    <span>Sem {res.semester}</span>
-                    <span>•</span>
-                    <span>{res.file_size}</span>
+                  <div className="pt-4 mt-4 border-t border-[#CBD5CE]/50 flex items-center justify-between gap-2.5">
+                    <button
+                      onClick={() => onSelectResource(res)}
+                      className="flex-1 py-2 px-3 rounded-xl btn-3d-light text-xs font-bold text-forest flex items-center justify-center gap-1.5"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-sage" />
+                      Preview
+                    </button>
+                    <button
+                      onClick={() => handleDownload(res)}
+                      className="flex-1 py-2 px-3 rounded-xl btn-3d-sage text-xs font-bold flex items-center justify-center gap-1.5"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download
+                    </button>
                   </div>
+                </TiltCard>
+              ))}
+            </div>
+          )}
+        </section>
+      </ScrollReveal>
+
+      {/* 5. TOP DOWNLOADED 3D SHELF */}
+      <ScrollReveal>
+        <section className="space-y-5">
+          <div>
+            <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-forest tracking-tight">
+              Top Downloaded Resources
+            </h2>
+            <p className="text-sm text-forest/65 mt-1">
+              High-scoring notes most favored by engineering students.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {popularResources.map((res, index) => (
+              <TiltCard
+                key={res.id}
+                maxTilt={5}
+                className="p-5 rounded-3xl surface-3d flex flex-col justify-between"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="px-2 py-0.5 rounded-lg bg-sage/15 text-sage-dark font-mono font-bold">
+                      #{index + 1} Popular
+                    </span>
+                    <span className="text-forest/60 font-mono">{res.downloads_count} dl</span>
+                  </div>
+                  <h4 className="font-display font-bold text-forest text-sm line-clamp-2 leading-snug">
+                    {res.title}
+                  </h4>
+                  <p className="text-xs text-forest/65 truncate">{res.subject_name}</p>
                 </div>
 
-                <div className="pt-4 mt-3 border-t border-[#CBD5CE]/40 flex items-center justify-between gap-2">
-                  <button
-                    onClick={() => onSelectResource(res)}
-                    className="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5CE] text-xs font-medium text-forest hover:bg-palesage flex items-center gap-1 transition-colors"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    Preview
-                  </button>
+                <div className="mt-4 pt-3 border-t border-[#CBD5CE]/50 flex items-center justify-between">
+                  <span className="text-[11px] font-mono text-forest/60">{res.file_size}</span>
                   <button
                     onClick={() => handleDownload(res)}
-                    className="px-3 py-1.5 rounded-lg bg-sage hover:bg-sage-dark text-alabaster text-xs font-semibold flex items-center gap-1 transition-colors"
+                    className="p-2 rounded-xl btn-3d-sage text-alabaster"
+                    title="Download PDF"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    Download
                   </button>
                 </div>
-              </div>
+              </TiltCard>
             ))}
           </div>
-        )}
-      </section>
-
-      {/* 5. POPULAR STUDY RESOURCES */}
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-2xl font-bold text-forest">Top Downloaded Resources</h2>
-          <p className="text-sm text-forest/65">High-scoring notes most favored by engineering students.</p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {popularResources.map((res, index) => (
-            <div
-              key={res.id}
-              className="p-4 rounded-2xl bg-white border border-[#CBD5CE]/60 flex flex-col justify-between"
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs text-forest/60">
-                  <span className="font-mono font-bold text-sage">#{index + 1} Most Downloaded</span>
-                  <span>{res.downloads_count} downloads</span>
-                </div>
-                <h4 className="font-bold text-forest text-sm line-clamp-2 leading-snug">
-                  {res.title}
-                </h4>
-                <p className="text-xs text-forest/70">{res.subject_name}</p>
-              </div>
-
-              <div className="mt-4 pt-3 border-t border-[#CBD5CE]/40 flex items-center justify-between">
-                <span className="text-[11px] font-mono text-forest/60">{res.file_size}</span>
-                <button
-                  onClick={() => handleDownload(res)}
-                  className="p-1.5 rounded-lg bg-palesage hover:bg-sage hover:text-alabaster text-forest text-xs transition-colors"
-                  title="Download PDF"
-                >
-                  <Download className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+        </section>
+      </ScrollReveal>
 
     </div>
   );

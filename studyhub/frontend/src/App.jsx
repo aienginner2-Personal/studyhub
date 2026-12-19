@@ -68,8 +68,8 @@ export default function App() {
       {/* Top Navigation */}
       <Navbar currentPage={currentPage} onNavigate={navigateTo} />
 
-      {/* Main Page Body */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      {/* Main Page Body with Smooth Page Transitions */}
+      <main key={currentPage} className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 animate-fadeIn">
         {currentPage === 'home' && (
           <HomePage 
             onSelectResource={(res) => setPreviewResource(res)} 
