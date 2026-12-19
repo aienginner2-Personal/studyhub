@@ -233,6 +233,12 @@ export default function PdfViewerModal({ resource, onClose, onOpenSummary }) {
                 <span className="font-semibold truncate">{resource.subject_name}</span>
                 <span>•</span>
                 <span className="font-mono bg-white px-1.5 py-0.5 rounded border border-[#CBD5CE] text-[10px]">{resource.subject_code}</span>
+                {resource.unit_number && (
+                  <>
+                    <span>•</span>
+                    <span className="font-bold bg-forest text-alabaster px-1.5 py-0.5 rounded text-[10px]">UNIT {resource.unit_number}</span>
+                  </>
+                )}
                 <span>•</span>
                 <span>{resource.file_size}</span>
               </div>

@@ -17,6 +17,7 @@ export default function ResourceManagementPage() {
   const [selectedYear, setSelectedYear] = useState('all');
   const [selectedDept, setSelectedDept] = useState('all');
   const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedUnit, setSelectedUnit] = useState('all');
   const [search, setSearch] = useState('');
 
   // Modals
@@ -34,6 +35,7 @@ export default function ResourceManagementPage() {
     department: 'both',
     subject_id: '',
     category: 'notes',
+    unit_number: '',
     badge: '',
     exam_year: '',
     exam_type: ''
@@ -50,6 +52,7 @@ export default function ResourceManagementPage() {
           year: selectedYear,
           department: selectedDept,
           category: selectedCategory,
+          unit: selectedUnit,
           search
         }),
         adminApi.getSubjects(),
@@ -75,7 +78,7 @@ export default function ResourceManagementPage() {
   useEffect(() => {
     const timer = setTimeout(loadData, 200);
     return () => clearTimeout(timer);
-  }, [selectedYear, selectedDept, selectedCategory, search]);
+  }, [selectedYear, selectedDept, selectedCategory, selectedUnit, search]);
 
   // Handle Neon -> Cloudflare R2 Batch Migration
   const handleMigrateToR2 = async () => {
@@ -112,6 +115,7 @@ export default function ResourceManagementPage() {
       data.append('department', formData.department);
       data.append('subject_id', formData.subject_id);
       data.append('category', formData.category);
+      if (formData.unit_number) data.append('unit_number', formData.unit_number);
       if (formData.badge) data.append('badge', formData.badge);
       if (formData.exam_year) data.append('exam_year', formData.exam_year);
       if (formData.exam_type) data.append('exam_type', formData.exam_type);
@@ -129,6 +133,7 @@ export default function ResourceManagementPage() {
           department: 'both',
           subject_id: subjects[0]?.id || '',
           category: 'notes',
+          unit_number: '',
           badge: '',
           exam_year: '',
           exam_type: ''
@@ -157,6 +162,7 @@ export default function ResourceManagementPage() {
         semester: editingResource.semester,
         department: editingResource.department,
         category: editingResource.category,
+        unit_number: editingResource.unit_number || '',
         badge: editingResource.badge,
         exam_year: editingResource.exam_year,
         exam_type: editingResource.exam_type
@@ -276,7 +282,7 @@ export default function ResourceManagementPage() {
       )}
 
       {/* Filter and Search Bar */}
-      <div className="p-4 rounded-2xl bg-white border border-[#CBD5CE]/60 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="p-4 rounded-2xl bg-white border border-[#CBD5CE]/60 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <div className="relative">
           <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-forest/40" />
           <input
@@ -324,6 +330,20 @@ export default function ResourceManagementPage() {
           <option value="pyq">PYQs</option>
           <option value="other">Other Materials</option>
         </select>
+
+        <select
+          value={selectedUnit}
+          onChange={(e) => setSelectedUnit(e.target.value)}
+          className="px-3 py-2 text-xs rounded-xl border border-[#CBD5CE] bg-white focus:outline-none focus:ring-2 focus:ring-sage/40"
+        >
+          <option value="all">All Units</option>
+          <option value="1">Unit 1</option>
+          <option value="2">Unit 2</option>
+          <option value="3">Unit 3</option>
+          <option value="4">Unit 4</option>
+          <option value="5">Unit 5</option>
+          <option value="unassigned">Untagged / General</option>
+        </select>
       </div>
 
       {/* Resource Table */}
@@ -346,6 +366,7 @@ export default function ResourceManagementPage() {
                   <th className="py-3 px-4">Document Title</th>
                   <th className="py-3 px-4">Subject</th>
                   <th className="py-3 px-4">Year / Sem</th>
+                  <th className="py-3 px-4">Unit</th>
                   <th className="py-3 px-4">Branch</th>
                   <th className="py-3 px-4">Category</th>
                   <th className="py-3 px-4">Downloads</th>
@@ -369,6 +390,15 @@ export default function ResourceManagementPage() {
                     </td>
                     <td className="py-3.5 px-4 font-mono">
                       Y{res.year} • S{res.semester}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      {res.unit_number ? (
+                        <span className="px-2 py-0.5 rounded-full bg-sage/15 text-sage-dark font-bold text-[10px] whitespace-nowrap">
+                          Unit {res.unit_number}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-forest/40">—</span>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 uppercase font-mono text-[11px]">
                       {res.department}
@@ -567,15 +597,32 @@ export default function ResourceManagementPage() {
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-semibold text-forest mb-1">Badge (Optional)</label>
-                <input
-                  type="text"
-                  placeholder="e.g. High Yield, Lab Manual, Formula Sheet"
-                  value={formData.badge}
-                  onChange={(e) => setFormData({ ...formData, badge: e.target.value })}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#CBD5CE] bg-white"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-forest mb-1">Unit (Optional — for Unit-wise filter &amp; Quizzes)</label>
+                  <select
+                    value={formData.unit_number}
+                    onChange={(e) => setFormData({ ...formData, unit_number: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-[#CBD5CE] bg-white"
+                  >
+                    <option value="">General / Full Subject</option>
+                    <option value="1">Unit 1</option>
+                    <option value="2">Unit 2</option>
+                    <option value="3">Unit 3</option>
+                    <option value="4">Unit 4</option>
+                    <option value="5">Unit 5</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-forest mb-1">Badge (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. High Yield, Lab Manual, Formula Sheet"
+                    value={formData.badge}
+                    onChange={(e) => setFormData({ ...formData, badge: e.target.value })}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#CBD5CE] bg-white"
+                  />
+                </div>
               </div>
 
               {/* PDF File Input */}
@@ -645,7 +692,7 @@ export default function ResourceManagementPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-forest mb-1">Category</label>
                   <select
@@ -658,6 +705,21 @@ export default function ResourceManagementPage() {
                     <option value="assignment">Assignment</option>
                     <option value="important_questions">Important Questions</option>
                     <option value="pyq">PYQ</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-forest mb-1">Unit</label>
+                  <select
+                    value={editingResource.unit_number || ''}
+                    onChange={(e) => setEditingResource({ ...editingResource, unit_number: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-[#CBD5CE]"
+                  >
+                    <option value="">General</option>
+                    <option value="1">Unit 1</option>
+                    <option value="2">Unit 2</option>
+                    <option value="3">Unit 3</option>
+                    <option value="4">Unit 4</option>
+                    <option value="5">Unit 5</option>
                   </select>
                 </div>
                 <div>

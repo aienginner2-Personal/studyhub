@@ -30,6 +30,11 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary }) {
     return params.get('subject') || 'all';
   });
 
+  const [selectedUnit, setSelectedUnit] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('unit') || 'all';
+  });
+
   const [searchQuery, setSearchQuery] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('q') || '';
@@ -78,6 +83,7 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary }) {
           department: selectedDept !== 'all' ? selectedDept : undefined,
           category: selectedCategory !== 'all' ? selectedCategory : undefined,
           subject_id: selectedSubject !== 'all' ? selectedSubject : undefined,
+          unit: selectedUnit !== 'all' ? selectedUnit : undefined,
           search: searchQuery.trim() || undefined
         };
 
@@ -101,7 +107,7 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary }) {
     }, 150);
 
     return () => clearTimeout(timer);
-  }, [selectedYear, selectedDept, selectedCategory, selectedSubject, searchQuery]);
+  }, [selectedYear, selectedDept, selectedCategory, selectedSubject, selectedUnit, searchQuery]);
 
   // Handle Protected Download
   const handleDownload = async (resource) => {
@@ -280,6 +286,37 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary }) {
           </div>
         </div>
 
+        {/* Unit-Wise Filter Pills (Unit 1 - Unit 5) */}
+        <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#CBD5CE]/40">
+          <span className="text-xs font-semibold text-forest flex items-center gap-1 mr-1">
+            <Layers className="w-3.5 h-3.5 text-sage" />
+            Unit:
+          </span>
+          {[
+            { value: 'all', label: 'All Units' },
+            { value: '1', label: 'Unit 1' },
+            { value: '2', label: 'Unit 2' },
+            { value: '3', label: 'Unit 3' },
+            { value: '4', label: 'Unit 4' },
+            { value: '5', label: 'Unit 5' }
+          ].map((u) => {
+            const active = selectedUnit === u.value;
+            return (
+              <button
+                key={u.value}
+                onClick={() => setSelectedUnit(u.value)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                  active
+                    ? 'bg-sage text-alabaster border-sage shadow-xs'
+                    : 'bg-alabaster text-forest/80 border-[#CBD5CE] hover:bg-palesage hover:text-forest'
+                }`}
+              >
+                {u.label}
+              </button>
+            );
+          })}
+        </div>
+
       </div>
 
       {/* 3. DEDICATED SUBJECT INFO CARD (When a specific subject is selected) */}
@@ -365,7 +402,12 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary }) {
                     <span className="px-2 py-0.5 rounded-md bg-palesage border border-[#CBD5CE] text-[10px] font-mono font-bold text-forest">
                       {res.subject_code}
                     </span>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                      {res.unit_number && (
+                        <span className="px-2 py-0.5 rounded-full bg-forest text-alabaster font-mono font-bold text-[10px]">
+                          UNIT {res.unit_number}
+                        </span>
+                      )}
                       {res.badge && (
                         <span className="px-2 py-0.5 rounded-full bg-terracotta/15 text-terracotta font-semibold text-[10px]">
                           {res.badge}

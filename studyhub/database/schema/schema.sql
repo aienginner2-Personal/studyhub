@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS resources (
     file_type VARCHAR(50) DEFAULT 'application/pdf',
     exam_year INT,
     exam_type VARCHAR(50),
+    unit_number INT CHECK (unit_number BETWEEN 1 AND 5),
     badge VARCHAR(50),
     downloads_count INT DEFAULT 0,
     views_count INT DEFAULT 0,

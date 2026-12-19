@@ -49,11 +49,14 @@ async function getAllResources(req, res) {
       semester,
       subject_id,
       category,
+      unit,
+      unit_number,
       search,
       limit
     } = req.query;
 
-    const cacheKey = `resources:${JSON.stringify({ year, department, semester, subject_id, category, search, limit })}`;
+    const unitParam = unit || unit_number;
+    const cacheKey = `resources:${JSON.stringify({ year, department, semester, subject_id, category, unitParam, search, limit })}`;
     const cached = cacheService.get(cacheKey);
     if (cached) {
       res.setHeader('Cache-Control', 'public, max-age=30');
@@ -87,6 +90,18 @@ async function getAllResources(req, res) {
     if (category && category !== 'all') {
       query += ' AND category = ?';
       params.push(category);
+    }
+
+    if (unitParam && unitParam !== 'all') {
+      if (unitParam === 'unassigned') {
+        query += ' AND unit_number IS NULL';
+      } else {
+        const parsedUnit = parseInt(unitParam, 10);
+        if (parsedUnit >= 1 && parsedUnit <= 5) {
+          query += ' AND unit_number = ?';
+          params.push(parsedUnit);
+        }
+      }
     }
 
     if (search && search.trim() !== '') {

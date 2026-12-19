@@ -191,7 +191,14 @@ function initSqliteBaseline() {
                 }
               });
 
-              resolve();
+              // 4B. Safe SQLite migration: add unit_number column if missing on existing DB
+              db.all('PRAGMA table_info(resources)', (colErr, cols) => {
+                if (!colErr && Array.isArray(cols) && !cols.some(c => c.name === 'unit_number')) {
+                  db.run('ALTER TABLE resources ADD COLUMN unit_number INTEGER', () => resolve());
+                } else {
+                  resolve();
+                }
+              });
             } catch (e) {
               resolve();
             }
@@ -382,6 +389,27 @@ async function initializePostgresSchemaAndSeeds(pool) {
       )
     `);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_student_summary_reads_student ON student_summary_reads(student_id)');
+
+    // Safe migration: add unit_number (1-5) column to resources & auto-tag existing obvious UNIT-X titles (only where NULL)
+    try {
+      await pool.query('ALTER TABLE resources ADD COLUMN IF NOT EXISTS unit_number INT CHECK (unit_number BETWEEN 1 AND 5)');
+      await pool.query('CREATE INDEX IF NOT EXISTS idx_resources_unit ON resources(unit_number)');
+      const untagged = await pool.query('SELECT id, title FROM resources WHERE unit_number IS NULL');
+      let autoTagged = 0;
+      for (const row of untagged.rows || []) {
+        const m = String(row.title || '').match(/\bunit[\s\-_.:]*([1-5])(?!\s*[-–—to]+\s*[1-5])\b/i);
+        if (m) {
+          await pool.query('UPDATE resources SET unit_number = $1 WHERE id = $2 AND unit_number IS NULL', [parseInt(m[1], 10), row.id]);
+          autoTagged += 1;
+        }
+      }
+      if (autoTagged > 0) {
+        console.log(`✅ Auto-tagged unit_number for ${autoTagged} existing PDF(s) from title.`);
+      }
+    } catch (unitMigErr) {
+      console.warn('Notice migrating unit_number column in PostgreSQL:', unitMigErr.message);
+    }
+
     console.log('✅ Student dashboard & AI summary tables verified in PostgreSQL.');
   } catch (trackTblErr) {
     console.warn('Notice ensuring student dashboard tracking tables in PostgreSQL:', trackTblErr.message);

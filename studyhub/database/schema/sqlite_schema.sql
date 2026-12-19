@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS resources (
     file_type TEXT DEFAULT 'application/pdf',
     exam_year INTEGER,
     exam_type TEXT,
+    unit_number INTEGER CHECK (unit_number BETWEEN 1 AND 5),
     badge TEXT,
     downloads_count INTEGER DEFAULT 0,
     views_count INTEGER DEFAULT 0,

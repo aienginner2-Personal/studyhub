@@ -645,7 +645,12 @@ export default function StudentDashboardPage({ onSelectResource, onOpenSummary, 
                       <span className="px-2 py-0.5 rounded-md bg-white border border-[#CBD5CE] text-[10px] font-mono font-bold text-forest">
                         {item.subject_code}
                       </span>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                        {item.unit_number && (
+                          <span className="px-2 py-0.5 rounded-full bg-forest text-alabaster font-mono text-[10px] font-bold">
+                            UNIT {item.unit_number}
+                          </span>
+                        )}
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                             isPyq

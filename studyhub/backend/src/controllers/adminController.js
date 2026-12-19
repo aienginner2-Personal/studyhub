@@ -210,8 +210,19 @@ async function createResource(req, res) {
       category,
       badge = null,
       exam_year = null,
-      exam_type = null
+      exam_type = null,
+      unit_number = null
     } = req.body;
+
+    const parsedUnit = unit_number !== null && unit_number !== undefined && unit_number !== ''
+      ? parseInt(unit_number, 10)
+      : null;
+    if (parsedUnit !== null && (Number.isNaN(parsedUnit) || parsedUnit < 1 || parsedUnit > 5)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Unit number must be between 1 and 5.'
+      });
+    }
 
     if (!title || !subject_id || !year || !semester || !department || !category) {
       return res.status(400).json({
@@ -242,9 +253,9 @@ async function createResource(req, res) {
       `INSERT INTO resources (
         id, title, description, subject_id, subject_name, subject_code,
         year, semester, department, category, file_path, file_name,
-        file_size, file_type, exam_year, exam_type, badge, downloads_count,
+        file_size, file_type, exam_year, exam_type, unit_number, badge, downloads_count,
         views_count, is_available, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'application/pdf', ?, ?, ?, 0, 0, TRUE, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'application/pdf', ?, ?, ?, ?, 0, 0, TRUE, ?)`,
       [
         resourceId,
         title.trim(),
@@ -261,6 +272,7 @@ async function createResource(req, res) {
         fileSizeFormatted,
         exam_year ? parseInt(exam_year, 10) : null,
         exam_type || null,
+        parsedUnit,
         badge || null,
         req.admin.username
       ]
@@ -308,12 +320,26 @@ async function updateResource(req, res) {
       badge,
       is_available,
       exam_year,
-      exam_type
+      exam_type,
+      unit_number
     } = req.body;
 
     const resource = await db.get('SELECT * FROM resources WHERE id = ?', [id]);
     if (!resource) {
       return res.status(404).json({ success: false, message: 'Resource not found.' });
+    }
+
+    let nextUnit = resource.unit_number !== undefined ? resource.unit_number : null;
+    if (unit_number !== undefined) {
+      if (unit_number === null || unit_number === '' || unit_number === 'none') {
+        nextUnit = null;
+      } else {
+        const parsed = parseInt(unit_number, 10);
+        if (Number.isNaN(parsed) || parsed < 1 || parsed > 5) {
+          return res.status(400).json({ success: false, message: 'Unit number must be between 1 and 5.' });
+        }
+        nextUnit = parsed;
+      }
     }
 
     await db.run(
@@ -328,6 +354,7 @@ async function updateResource(req, res) {
         is_available = COALESCE(?, is_available),
         exam_year = ?,
         exam_type = ?,
+        unit_number = ?,
         updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
       [
@@ -341,6 +368,7 @@ async function updateResource(req, res) {
         is_available !== undefined ? (is_available ? true : false) : null,
         exam_year ? parseInt(exam_year, 10) : resource.exam_year,
         exam_type !== undefined ? exam_type : resource.exam_type,
+        nextUnit,
         id
       ]
     );
