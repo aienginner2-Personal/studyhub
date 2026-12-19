@@ -174,3 +174,27 @@ CREATE TABLE IF NOT EXISTS student_resource_activity (
 
 CREATE INDEX IF NOT EXISTS idx_student_activity_student ON student_resource_activity(student_id, last_accessed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_student_activity_resource ON student_resource_activity(resource_id);
+
+CREATE TABLE IF NOT EXISTS resource_summaries (
+    resource_id TEXT PRIMARY KEY REFERENCES resources(id) ON DELETE CASCADE,
+    title TEXT,
+    tldr TEXT,
+    summary_json TEXT NOT NULL,
+    model_used TEXT,
+    language TEXT DEFAULT 'en',
+    generated_by_user_id TEXT,
+    read_count INTEGER DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS student_summary_reads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    resource_id TEXT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+    points_awarded INTEGER DEFAULT 5,
+    read_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(student_id, resource_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_student_summary_reads_student ON student_summary_reads(student_id);

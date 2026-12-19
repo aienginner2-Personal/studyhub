@@ -7,6 +7,7 @@ const environment = require('./config/environment');
 const { initDatabase, getDatabaseStatus } = require('./config/db');
 const cloudStorageService = require('./services/cloudStorageService');
 const r2StorageService = require('./services/r2StorageService');
+const geminiService = require('./services/geminiService');
 const { trackPageView } = require('./middleware/analytics');
 
 // Import Routes
@@ -15,6 +16,7 @@ const resourceRoutes = require('./routes/resourceRoutes');
 const feedbackRoutes = require('./routes/feedbackRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const studentRoutes = require('./routes/studentRoutes');
+const aiRoutes = require('./routes/aiRoutes');
 
 const app = express();
 
@@ -101,13 +103,15 @@ app.get('/api/health', (req, res) => {
     lastPgError: dbStatus.lastPgError,
     cloudStorageConfigured: cloudStorageService.isCloudStorageConfigured(),
     storageProvider,
-    storageLabel: cloudStorageService.getProviderLabel(storageProvider)
+    storageLabel: cloudStorageService.getProviderLabel(storageProvider),
+    aiConfigured: geminiService.isAiConfigured()
   });
 });
 
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/student', studentRoutes);
+app.use('/api/ai', aiRoutes);
 app.use('/api/resources', resourceRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/admin', adminRoutes);

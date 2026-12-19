@@ -396,6 +396,10 @@ async function replaceResourceFile(req, res) {
     }
     cacheService.invalidatePrefix('resources:');
     cacheService.invalidatePrefix('resource_meta:');
+    // Invalidate cached AI summary so next request summarizes the newly uploaded PDF
+    try {
+      await db.run('DELETE FROM resource_summaries WHERE resource_id = ?', [id]);
+    } catch (e) {}
 
     return res.json({
       success: true,

@@ -3,10 +3,10 @@ import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { 
   Search, BookOpen, Download, Eye, Filter, Calendar, 
-  Layers, CheckCircle, Clock, FileText, ChevronRight, Info, X, ExternalLink
+  Layers, CheckCircle, Clock, FileText, ChevronRight, Info, X, ExternalLink, Sparkles
 } from 'lucide-react';
 
-export default function ResourcesPage({ onSelectResource }) {
+export default function ResourcesPage({ onSelectResource, onOpenSummary }) {
   const { isAuthenticated, openAuthModal } = useAuth();
   
   // Filter States - initialized from URL parameters if present
@@ -41,6 +41,15 @@ export default function ResourcesPage({ onSelectResource }) {
   const [resources, setResources] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showSyllabusModal, setShowSyllabusModal] = useState(false);
+  const [cachedSummaryIds, setCachedSummaryIds] = useState(() => new Set());
+
+  useEffect(() => {
+    api.getCachedSummaryIds().then((res) => {
+      if (res?.success && Array.isArray(res.ids)) {
+        setCachedSummaryIds(new Set(res.ids));
+      }
+    }).catch(() => {});
+  }, []);
 
   // Load Academic Years & Subjects on Mount
   useEffect(() => {
@@ -390,20 +399,34 @@ export default function ResourcesPage({ onSelectResource }) {
                   </div>
                 </div>
 
-                <div className="pt-4 mt-3 border-t border-[#CBD5CE]/40 flex items-center justify-between gap-2">
+                <div className="pt-4 mt-3 border-t border-[#CBD5CE]/40 flex flex-wrap items-center justify-between gap-2">
                   <button
                     onClick={() => onSelectResource(res)}
-                    className="px-3 py-1.5 rounded-lg bg-palesage hover:bg-palesage/80 border border-[#CBD5CE] text-xs font-medium text-forest flex items-center gap-1 transition-colors"
+                    className="px-2.5 py-1.5 rounded-lg bg-palesage hover:bg-palesage/80 border border-[#CBD5CE] text-xs font-medium text-forest flex items-center gap-1 transition-colors"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     Preview
                   </button>
+                  {onOpenSummary && (
+                    <button
+                      onClick={() => onOpenSummary(res)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors border ${
+                        cachedSummaryIds.has(res.id)
+                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-900 hover:bg-amber-500/25'
+                          : 'bg-white border-sage/40 text-sage-dark hover:bg-sage/10'
+                      }`}
+                      title={cachedSummaryIds.has(res.id) ? 'Instant cached AI Summary ready!' : 'Summarize this PDF with AI'}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      AI Summary
+                    </button>
+                  )}
                   <button
                     onClick={() => handleDownload(res)}
-                    className="px-3 py-1.5 rounded-lg bg-sage hover:bg-sage-dark text-alabaster text-xs font-semibold flex items-center gap-1 transition-colors"
+                    className="px-2.5 py-1.5 rounded-lg bg-sage hover:bg-sage-dark text-alabaster text-xs font-semibold flex items-center gap-1 transition-colors"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    Download PDF
+                    PDF
                   </button>
                 </div>
               </div>

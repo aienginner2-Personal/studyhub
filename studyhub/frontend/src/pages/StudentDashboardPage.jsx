@@ -50,7 +50,7 @@ function ProgressBar({ percent = 0, barClass = 'from-sage to-sage-light', height
   );
 }
 
-export default function StudentDashboardPage({ onSelectResource, onNavigate }) {
+export default function StudentDashboardPage({ onSelectResource, onOpenSummary, onNavigate }) {
   const { student, sessionStudySeconds, isTimerActive, flushStudyTime } = useAuth();
   const [dashboard, setDashboard] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -474,7 +474,7 @@ export default function StudentDashboardPage({ onSelectResource, onNavigate }) {
               <Sparkles className="w-4 h-4 text-sage shrink-0" />
               <div className="text-xs">
                 <strong className="text-forest">Points Guide:</strong>{' '}
-                <span className="text-forest/75">+5 XP Preview PDF • +10 XP Download PDF • +2 XP / 5m study</span>
+                <span className="text-forest/75">+5 XP Preview PDF • +10 XP Download PDF • +5 XP AI Summary • +2 XP / 5m study</span>
               </div>
             </div>
           </div>
@@ -688,18 +688,27 @@ export default function StudentDashboardPage({ onSelectResource, onNavigate }) {
                   <div className="pt-3 border-t border-[#CBD5CE]/50 flex items-center justify-between gap-2">
                     <button
                       onClick={() => handleOpenPreview(item)}
-                      className="flex-1 py-1.5 px-3 rounded-xl bg-white hover:bg-palesage border border-[#CBD5CE] text-xs font-semibold text-forest flex items-center justify-center gap-1.5 transition-colors"
+                      className="flex-1 py-1.5 px-2.5 rounded-xl bg-white hover:bg-palesage border border-[#CBD5CE] text-xs font-semibold text-forest flex items-center justify-center gap-1 transition-colors"
                     >
                       <Eye className="w-3.5 h-3.5 text-sage" />
-                      Open PDF
+                      Open
                     </button>
+                    {onOpenSummary && (
+                      <button
+                        onClick={() => onOpenSummary(item)}
+                        className="flex-1 py-1.5 px-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-900 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        Summary
+                      </button>
+                    )}
                     <button
                       onClick={() => handleDownloadPdf(item)}
                       disabled={downloadingId === item.id}
-                      className="flex-1 py-1.5 px-3 rounded-xl bg-sage hover:bg-sage-dark disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                      className="flex-1 py-1.5 px-2.5 rounded-xl bg-sage hover:bg-sage-dark disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      {downloadingId === item.id ? 'Saving...' : 'Download'}
+                      {downloadingId === item.id ? '...' : 'Save'}
                     </button>
                   </div>
                 </div>

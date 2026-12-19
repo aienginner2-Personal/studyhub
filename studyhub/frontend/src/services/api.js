@@ -261,6 +261,31 @@ export const api = {
     return handleResponse(res);
   },
 
+  // AI PDF Summarizer (Gemini + permanent DB caching)
+  async getAiStatus() {
+    return cachedFetchJson(`${API_BASE}/ai/status`, {}, 60000);
+  },
+
+  async getCachedSummaryIds() {
+    return cachedFetchJson(`${API_BASE}/ai/cached-ids`, {}, 60000);
+  },
+
+  async getResourceSummary(resourceId) {
+    const res = await fetch(`${API_BASE}/ai/resources/${resourceId}/summary`, {
+      headers: getAuthHeaders()
+    });
+    return handleResponse(res);
+  },
+
+  async generateResourceSummary(resourceId) {
+    const res = await fetch(`${API_BASE}/ai/resources/${resourceId}/summary`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    responseCache.delete(`${API_BASE}/ai/cached-ids`);
+    return handleResponse(res);
+  },
+
   // Feedback Submission
   async submitFeedback(feedbackData) {
     const res = await fetch(`${API_BASE}/feedback`, {

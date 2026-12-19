@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   X, Download, FileText, ExternalLink, RefreshCw,
-  ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Layers
+  ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Layers, Sparkles
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -22,7 +22,7 @@ async function loadPdfJs() {
   return pdfjsPromise;
 }
 
-export default function PdfViewerModal({ resource, onClose }) {
+export default function PdfViewerModal({ resource, onClose, onOpenSummary }) {
   const { isAuthenticated, openAuthModal } = useAuth();
   const isMobileBrowser = typeof navigator !== 'undefined' &&
     /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
@@ -240,6 +240,18 @@ export default function PdfViewerModal({ resource, onClose }) {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* AI PDF Summary */}
+            {onOpenSummary && (
+              <button
+                onClick={() => onOpenSummary(resource)}
+                className="px-2.5 sm:px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-900 text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all"
+                title="Summarize this PDF with Gemini AI"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">AI Summary</span>
+              </button>
+            )}
+
             {/* Switch Viewer Mode */}
             <button
               onClick={cycleViewerMode}

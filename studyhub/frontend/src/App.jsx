@@ -3,6 +3,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import AuthModal from './components/AuthModal';
 import PdfViewerModal from './components/PdfViewerModal';
+import AiSummaryModal from './components/AiSummaryModal';
 import { api } from './services/api';
 import { useAuth } from './context/AuthContext';
 
@@ -27,8 +28,9 @@ export default function App() {
     return params.get('tab') || 'login';
   });
 
-  // PDF Preview State
+  // PDF Preview & AI Summary Modal State
   const [previewResource, setPreviewResource] = useState(null);
+  const [summaryResource, setSummaryResource] = useState(null);
 
   // Pre-warm backend and sync state if user navigates back/forward in history
   useEffect(() => {
@@ -74,12 +76,14 @@ export default function App() {
         )}
         {currentPage === 'resources' && (
           <ResourcesPage 
-            onSelectResource={(res) => setPreviewResource(res)} 
+            onSelectResource={(res) => setPreviewResource(res)}
+            onOpenSummary={(res) => setSummaryResource(res)}
           />
         )}
         {currentPage === 'pyqs' && (
           <PyqsPage 
-            onSelectResource={(res) => setPreviewResource(res)} 
+            onSelectResource={(res) => setPreviewResource(res)}
+            onOpenSummary={(res) => setSummaryResource(res)}
           />
         )}
         {currentPage === 'feedback' && (
@@ -97,6 +101,7 @@ export default function App() {
           ) : isAuthenticated ? (
             <StudentDashboardPage
               onSelectResource={(res) => setPreviewResource(res)}
+              onOpenSummary={(res) => setSummaryResource(res)}
               onNavigate={navigateTo}
             />
           ) : (
@@ -115,6 +120,21 @@ export default function App() {
         <PdfViewerModal
           resource={previewResource}
           onClose={() => setPreviewResource(null)}
+          onOpenSummary={(res) => {
+            setPreviewResource(null);
+            setSummaryResource(res);
+          }}
+        />
+      )}
+
+      {summaryResource && (
+        <AiSummaryModal
+          resource={summaryResource}
+          onClose={() => setSummaryResource(null)}
+          onOpenPdf={(res) => {
+            setSummaryResource(null);
+            setPreviewResource(res);
+          }}
         />
       )}
 

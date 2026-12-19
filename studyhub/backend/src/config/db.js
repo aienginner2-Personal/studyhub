@@ -357,7 +357,32 @@ async function initializePostgresSchemaAndSeeds(pool) {
     `);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_student_activity_student ON student_resource_activity(student_id, last_accessed_at DESC)');
     await pool.query('CREATE INDEX IF NOT EXISTS idx_student_activity_resource ON student_resource_activity(resource_id)');
-    console.log('✅ Student dashboard tracking tables verified in PostgreSQL.');
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS resource_summaries (
+        resource_id VARCHAR(50) PRIMARY KEY REFERENCES resources(id) ON DELETE CASCADE,
+        title VARCHAR(255),
+        tldr TEXT,
+        summary_json TEXT NOT NULL,
+        model_used VARCHAR(80),
+        language VARCHAR(20) DEFAULT 'en',
+        generated_by_user_id VARCHAR(50),
+        read_count INT DEFAULT 0,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS student_summary_reads (
+        id SERIAL PRIMARY KEY,
+        student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+        resource_id VARCHAR(50) NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+        points_awarded INT DEFAULT 5,
+        read_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(student_id, resource_id)
+      )
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_student_summary_reads_student ON student_summary_reads(student_id)');
+    console.log('✅ Student dashboard & AI summary tables verified in PostgreSQL.');
   } catch (trackTblErr) {
     console.warn('Notice ensuring student dashboard tracking tables in PostgreSQL:', trackTblErr.message);
   }
