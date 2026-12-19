@@ -304,30 +304,62 @@ async function initializePostgresSchemaAndSeeds(pool) {
   const schemaPath = possibleSchemaPaths.find(p => fs.existsSync(p));
   if (schemaPath) {
     const schemaSql = fs.readFileSync(schemaPath, 'utf8');
-    // Split into individual statements to prevent single statement failure from aborting schema creation
+    // Split into individual statements and strip comment lines BEFORE filtering empty strings
+    // (previously `.filter(!s.startsWith('--'))` accidentally skipped tables preceded by comments)
     const rawStatements = schemaSql
       .split(';')
-      .map(s => s.trim())
-      .filter(s => s.length > 0 && !s.startsWith('--'));
-
-    for (const rawStmt of rawStatements) {
-      // Strip leading comment lines
-      const cleanStmt = rawStmt
+      .map(s => s
         .split('\n')
         .filter(line => !line.trim().startsWith('--'))
         .join('\n')
-        .trim();
+        .trim()
+      )
+      .filter(s => s.length > 0);
 
-      if (cleanStmt) {
-        try {
-          await pool.query(cleanStmt);
-        } catch (ddlErr) {
-          // Non-fatal notice for extensions or preexisting objects
-          console.warn('PostgreSQL schema statement notice:', cleanStmt.slice(0, 35) + '...', ddlErr.message);
-        }
+    for (const cleanStmt of rawStatements) {
+      try {
+        await pool.query(cleanStmt);
+      } catch (ddlErr) {
+        // Non-fatal notice for extensions or preexisting objects
+        console.warn('PostgreSQL schema statement notice:', cleanStmt.slice(0, 45) + '...', ddlErr.message);
       }
     }
     console.log('✅ PostgreSQL persistent schema verified and ready.');
+  }
+
+  // Guarantee per-student dashboard tracking tables exist even if schema file path differs
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS student_study_stats (
+        student_id INT PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE,
+        total_study_seconds INT DEFAULT 0,
+        today_study_seconds INT DEFAULT 0,
+        daily_goal_minutes INT DEFAULT 30,
+        points INT DEFAULT 0,
+        current_streak INT DEFAULT 0,
+        last_study_date VARCHAR(10),
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS student_resource_activity (
+        id SERIAL PRIMARY KEY,
+        student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+        resource_id VARCHAR(50) NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+        last_action VARCHAR(20) NOT NULL CHECK (last_action IN ('preview', 'download')),
+        preview_count INT DEFAULT 0,
+        download_count INT DEFAULT 0,
+        points_awarded INT DEFAULT 0,
+        first_accessed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        last_accessed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(student_id, resource_id)
+      )
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_student_activity_student ON student_resource_activity(student_id, last_accessed_at DESC)');
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_student_activity_resource ON student_resource_activity(resource_id)');
+    console.log('✅ Student dashboard tracking tables verified in PostgreSQL.');
+  } catch (trackTblErr) {
+    console.warn('Notice ensuring student dashboard tracking tables in PostgreSQL:', trackTblErr.message);
   }
 
   // Ensure primary administrator accounts (abhisheksharma & admin) are active with PRABHAT2008

@@ -1,6 +1,78 @@
 const db = require('../config/db');
 const cacheService = require('../services/cacheService');
 
+let tablesReadyPromise = null;
+
+async function ensureStudentTables() {
+  if (tablesReadyPromise) return tablesReadyPromise;
+
+  tablesReadyPromise = (async () => {
+    const dbStatus = db.getDatabaseStatus();
+    if (dbStatus.activeDatabase === 'postgres' || dbStatus.postgresConfigured) {
+      await db.run(`
+        CREATE TABLE IF NOT EXISTS student_study_stats (
+          student_id INT PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE,
+          total_study_seconds INT DEFAULT 0,
+          today_study_seconds INT DEFAULT 0,
+          daily_goal_minutes INT DEFAULT 30,
+          points INT DEFAULT 0,
+          current_streak INT DEFAULT 0,
+          last_study_date VARCHAR(10),
+          updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await db.run(`
+        CREATE TABLE IF NOT EXISTS student_resource_activity (
+          id SERIAL PRIMARY KEY,
+          student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+          resource_id VARCHAR(50) NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+          last_action VARCHAR(20) NOT NULL CHECK (last_action IN ('preview', 'download')),
+          preview_count INT DEFAULT 0,
+          download_count INT DEFAULT 0,
+          points_awarded INT DEFAULT 0,
+          first_accessed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          last_accessed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(student_id, resource_id)
+        )
+      `);
+    } else {
+      await db.run(`
+        CREATE TABLE IF NOT EXISTS student_study_stats (
+          student_id INTEGER PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE,
+          total_study_seconds INTEGER DEFAULT 0,
+          today_study_seconds INTEGER DEFAULT 0,
+          daily_goal_minutes INTEGER DEFAULT 30,
+          points INTEGER DEFAULT 0,
+          current_streak INTEGER DEFAULT 0,
+          last_study_date TEXT,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await db.run(`
+        CREATE TABLE IF NOT EXISTS student_resource_activity (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+          resource_id TEXT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+          last_action TEXT NOT NULL CHECK (last_action IN ('preview', 'download')),
+          preview_count INTEGER DEFAULT 0,
+          download_count INTEGER DEFAULT 0,
+          points_awarded INTEGER DEFAULT 0,
+          first_accessed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          last_accessed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(student_id, resource_id)
+        )
+      `);
+    }
+    await db.run('CREATE INDEX IF NOT EXISTS idx_student_activity_student ON student_resource_activity(student_id, last_accessed_at DESC)');
+    await db.run('CREATE INDEX IF NOT EXISTS idx_student_activity_resource ON student_resource_activity(resource_id)');
+  })().catch((err) => {
+    tablesReadyPromise = null;
+    throw err;
+  });
+
+  return tablesReadyPromise;
+}
+
 const LEVELS = [
   { level: 1, title: 'Fresher Starter', minPoints: 0, nextPoints: 100 },
   { level: 2, title: 'Note Explorer', minPoints: 100, nextPoints: 250 },
@@ -45,6 +117,8 @@ function computeLevelInfo(points = 0) {
 }
 
 async function ensureStudentStatsRow(studentId) {
+  await ensureStudentTables();
+
   let stats = await db.get(
     'SELECT * FROM student_study_stats WHERE student_id = ?',
     [studentId]
@@ -52,13 +126,17 @@ async function ensureStudentStatsRow(studentId) {
 
   if (!stats) {
     const today = getIstDateString(0);
-    await db.run(
-      `INSERT INTO student_study_stats (
-        student_id, total_study_seconds, today_study_seconds,
-        daily_goal_minutes, points, current_streak, last_study_date
-      ) VALUES (?, 0, 0, 30, 0, 0, ?)`,
-      [studentId, today]
-    );
+    try {
+      await db.run(
+        `INSERT INTO student_study_stats (
+          student_id, total_study_seconds, today_study_seconds,
+          daily_goal_minutes, points, current_streak, last_study_date
+        ) VALUES (?, 0, 0, 30, 0, 0, ?)`,
+        [studentId, today]
+      );
+    } catch (insertErr) {
+      // Concurrent insert likely succeeded; re-read below
+    }
     stats = await db.get(
       'SELECT * FROM student_study_stats WHERE student_id = ?',
       [studentId]
@@ -74,6 +152,7 @@ async function ensureStudentStatsRow(studentId) {
  */
 async function getStudentDashboard(req, res) {
   try {
+    await ensureStudentTables();
     const studentId = req.student.id;
     const today = getIstDateString(0);
     const yesterday = getIstDateString(-1);
@@ -358,19 +437,46 @@ async function recordResourceActivity(req, res) {
 
     if (!existing) {
       pointsAdded = action === 'download' ? 10 : 5;
-      await db.run(
-        `INSERT INTO student_resource_activity (
-          student_id, resource_id, last_action, preview_count, download_count, points_awarded
-        ) VALUES (?, ?, ?, ?, ?, ?)`,
-        [
-          studentId,
-          resource_id,
-          action,
-          action === 'preview' ? 1 : 0,
-          action === 'download' ? 1 : 0,
-          pointsAdded
-        ]
-      );
+      try {
+        await db.run(
+          `INSERT INTO student_resource_activity (
+            student_id, resource_id, last_action, preview_count, download_count, points_awarded
+          ) VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            studentId,
+            resource_id,
+            action,
+            action === 'preview' ? 1 : 0,
+            action === 'download' ? 1 : 0,
+            pointsAdded
+          ]
+        );
+      } catch (insertErr) {
+        // Race condition: row was just inserted concurrently; update instead
+        const retryRow = await db.get(
+          'SELECT * FROM student_resource_activity WHERE student_id = ? AND resource_id = ?',
+          [studentId, resource_id]
+        );
+        const currentAwarded = Number(retryRow?.points_awarded) || 0;
+        pointsAdded = (action === 'download' && currentAwarded < 10) ? (10 - currentAwarded) : 0;
+        await db.run(
+          `UPDATE student_resource_activity
+           SET last_action = ?,
+               preview_count = preview_count + ?,
+               download_count = download_count + ?,
+               points_awarded = points_awarded + ?,
+               last_accessed_at = CURRENT_TIMESTAMP
+           WHERE student_id = ? AND resource_id = ?`,
+          [
+            action,
+            action === 'preview' ? 1 : 0,
+            action === 'download' ? 1 : 0,
+            pointsAdded,
+            studentId,
+            resource_id
+          ]
+        );
+      }
     } else {
       const currentAwarded = Number(existing.points_awarded) || 0;
       if (action === 'download' && currentAwarded < 10) {
