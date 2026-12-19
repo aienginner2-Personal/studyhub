@@ -6,7 +6,7 @@ const environment = {
   nodeEnv: process.env.NODE_ENV || 'development',
   apiBaseUrl: process.env.API_BASE_URL || 'http://localhost:5000',
   
-  frontendUrl: process.env.FRONTEND_URL || 'https://studyhub-two-theta.vercel.app',
+  frontendUrl: process.env.FRONTEND_URL || 'https://bsacet-studyhub.vercel.app',
   adminUrl: process.env.ADMIN_URL || 'https://studyhub-ld6t.vercel.app',
   
   dbType: process.env.DB_TYPE || 'sqlite',

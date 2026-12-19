@@ -146,7 +146,7 @@ export default function HomePage({ onSelectResource, onNavigate }) {
             <Users className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-2xl font-bold text-forest">{stats.totalStudents || '150+'}</div>
+            <div className="text-2xl font-bold text-forest">{isLoading ? '...' : stats.totalStudents}</div>
             <div className="text-xs text-forest/65 font-medium">Registered Students</div>
           </div>
         </div>
@@ -156,7 +156,7 @@ export default function HomePage({ onSelectResource, onNavigate }) {
             <BookOpen className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-2xl font-bold text-forest">{stats.totalResources || '120+'}</div>
+            <div className="text-2xl font-bold text-forest">{isLoading ? '...' : stats.totalResources}</div>
             <div className="text-xs text-forest/65 font-medium">Study Materials</div>
           </div>
         </div>
@@ -166,7 +166,7 @@ export default function HomePage({ onSelectResource, onNavigate }) {
             <Download className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-2xl font-bold text-forest">{stats.totalDownloads || '1,840+'}</div>
+            <div className="text-2xl font-bold text-forest">{isLoading ? '...' : stats.totalDownloads}</div>
             <div className="text-xs text-forest/65 font-medium">Document Downloads</div>
           </div>
         </div>
@@ -176,7 +176,7 @@ export default function HomePage({ onSelectResource, onNavigate }) {
             <TrendingUp className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-2xl font-bold text-forest">{stats.totalVisits || '3,200+'}</div>
+            <div className="text-2xl font-bold text-forest">{isLoading ? '...' : stats.totalVisits}</div>
             <div className="text-xs text-forest/65 font-medium">Total Portal Visits</div>
           </div>
         </div>
@@ -275,7 +275,13 @@ export default function HomePage({ onSelectResource, onNavigate }) {
           </a>
         </div>
 
-        {latestResources.length === 0 ? (
+        {isLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-48 rounded-2xl bg-palesage/60 border border-[#CBD5CE]/40 animate-pulse p-5" />
+            ))}
+          </div>
+        ) : latestResources.length === 0 ? (
           <div className="p-8 rounded-3xl bg-white border border-[#CBD5CE]/60 text-center space-y-3">
             <BookOpen className="w-8 h-8 text-forest/30 mx-auto" />
             <p className="text-sm font-semibold text-forest">No documents uploaded in this view yet</p>

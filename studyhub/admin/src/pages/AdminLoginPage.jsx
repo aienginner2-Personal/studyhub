@@ -61,7 +61,7 @@ export default function AdminLoginPage() {
         )}
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-forest uppercase tracking-wider mb-1">
               Admin Username or Email
@@ -69,6 +69,7 @@ export default function AdminLoginPage() {
             <input
               type="text"
               required
+              autoComplete="off"
               placeholder="Enter admin username or email"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -84,6 +85,7 @@ export default function AdminLoginPage() {
               <input
                 type={showPassword ? 'text' : 'password'}
                 required
+                autoComplete="new-password"
                 placeholder="••••••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -112,7 +114,7 @@ export default function AdminLoginPage() {
 
         <div className="pt-2 text-center">
           <a
-            href="https://studyhub-two-theta.vercel.app"
+            href="https://bsacet-studyhub.vercel.app"
             target="_blank"
             rel="noopener noreferrer"
             className="text-xs font-medium text-sage hover:underline inline-flex items-center gap-1"
