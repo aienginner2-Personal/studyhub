@@ -73,15 +73,15 @@ export default function FeedbackManagementPage() {
             href={adminApi.exportFeedbackCsvUrl()}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-3.5 py-2 rounded-xl bg-white hover:bg-palesage border border-[#CBD5CE] text-xs font-semibold text-forest flex items-center gap-1.5 transition-colors shadow-2xs"
+            className="px-3.5 py-2 rounded-xl btn-3d-light text-xs font-bold text-forest flex items-center gap-1.5"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-3.5 h-3.5 text-sage" />
             Export CSV
           </a>
           <button
             onClick={handleSyncSheets}
             disabled={isSyncing}
-            className="px-4 py-2 rounded-xl bg-sage hover:bg-sage-dark text-alabaster text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors disabled:opacity-50"
+            className="px-4 py-2 rounded-xl btn-3d-sage text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
             {isSyncing ? 'Syncing...' : 'Sync to Google Sheets'}
@@ -97,7 +97,7 @@ export default function FeedbackManagementPage() {
       )}
 
       {/* Filter and Search Bar */}
-      <div className="p-4 rounded-2xl bg-white border border-[#CBD5CE]/60 grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="p-4 rounded-2xl glass-3d grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="relative">
           <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-forest/40" />
           <input
@@ -137,7 +137,7 @@ export default function FeedbackManagementPage() {
       </div>
 
       {/* Submissions Table */}
-      <div className="bg-white rounded-3xl border border-[#CBD5CE]/60 shadow-2xs overflow-hidden">
+      <div className="surface-3d rounded-3xl overflow-hidden">
         {loading ? (
           <div className="py-20 text-center text-forest/60">
             <div className="inline-block animate-spin rounded-full h-8 w-8 border-2 border-sage border-t-transparent mb-2"></div>

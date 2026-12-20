@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { adminApi } from '../services/adminApi';
-import { Shield, KeyRound, User, RefreshCw, X, CheckCircle, AlertCircle } from 'lucide-react';
+import { Shield, KeyRound, User, RefreshCw, X, CheckCircle, AlertCircle, Menu } from 'lucide-react';
 
-export default function AdminHeader({ title, subtitle, onRefresh }) {
+export default function AdminHeader({ title, subtitle, onRefresh, onOpenMenu }) {
   const { admin, updateAdminData } = useAdminAuth();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('profile'); // 'profile' | 'password'
@@ -106,21 +106,32 @@ export default function AdminHeader({ title, subtitle, onRefresh }) {
 
   return (
     <>
-      <header className="bg-white border-b border-[#CBD5CE]/50 py-4 px-6 sm:px-8 flex items-center justify-between">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-forest tracking-tight">
-            {title}
-          </h1>
-          {subtitle && (
-            <p className="text-xs text-forest/65 mt-0.5">{subtitle}</p>
+      <header className="sticky top-0 z-30 mx-4 sm:mx-8 mt-4 glass-3d rounded-2xl py-3.5 px-4 sm:px-6 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          {onOpenMenu && (
+            <button
+              onClick={onOpenMenu}
+              className="md:hidden p-2 rounded-xl btn-3d-light text-forest shrink-0"
+              aria-label="Open Navigation Menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
           )}
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-2xl font-display font-extrabold text-forest tracking-tight truncate">
+              {title}
+            </h1>
+            {subtitle && (
+              <p className="text-[11px] sm:text-xs text-forest/65 mt-0.5 truncate">{subtitle}</p>
+            )}
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 shrink-0">
           {onRefresh && (
             <button
               onClick={onRefresh}
-              className="p-2 rounded-xl text-forest/60 hover:text-forest hover:bg-palesage transition-colors"
+              className="p-2 rounded-xl btn-3d-light text-forest/75 hover:text-forest"
               title="Refresh Data"
             >
               <RefreshCw className="w-4 h-4" />
@@ -130,23 +141,23 @@ export default function AdminHeader({ title, subtitle, onRefresh }) {
           {/* Edit Profile / Password Button */}
           <button
             onClick={() => openModal('profile')}
-            className="px-3.5 py-1.5 rounded-xl bg-palesage hover:bg-sage hover:text-alabaster text-forest text-xs font-semibold flex items-center gap-1.5 transition-colors border border-[#CBD5CE]/60"
+            className="px-3 sm:px-3.5 py-2 rounded-xl btn-3d-light text-forest text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
             title="Edit Admin Name & Settings"
           >
-            <User className="w-3.5 h-3.5" />
-            <span>Edit Admin Profile</span>
+            <User className="w-3.5 h-3.5 text-sage" />
+            <span className="hidden sm:inline">Edit Admin Profile</span>
           </button>
 
-          <div 
+          <div
             onClick={() => openModal('profile')}
-            className="hidden sm:flex items-center gap-2 pl-3 border-l border-[#CBD5CE]/60 cursor-pointer hover:opacity-80 transition-opacity"
+            className="hidden sm:flex items-center gap-2.5 pl-3 border-l border-[#CBD5CE]/60 cursor-pointer hover:opacity-85 transition-opacity"
             title="Click to edit profile"
           >
-            <div className="w-8 h-8 rounded-full bg-sage/15 text-sage font-bold flex items-center justify-center text-xs">
+            <div className="w-9 h-9 rounded-full icon-cube-sage text-alabaster font-bold flex items-center justify-center text-xs shrink-0">
               {admin ? (admin.full_name || admin.username).charAt(0).toUpperCase() : 'A'}
             </div>
             <div className="text-left text-xs">
-              <span className="font-semibold block text-forest leading-none">
+              <span className="font-bold block text-forest leading-none whitespace-nowrap">
                 {admin ? admin.full_name || admin.username : 'Administrator'}
               </span>
               <span className="text-[10px] text-forest/50 font-mono">

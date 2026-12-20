@@ -92,7 +92,7 @@ export default function StudentManagementPage() {
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="p-4 rounded-2xl bg-white border border-[#CBD5CE]/60 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="p-4 rounded-2xl glass-3d grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
         
         {/* Search Input */}
         <div className="relative">
@@ -144,7 +144,7 @@ export default function StudentManagementPage() {
       </div>
 
       {/* Students Table */}
-      <div className="bg-white rounded-3xl border border-[#CBD5CE]/60 shadow-2xs overflow-hidden">
+      <div className="surface-3d rounded-3xl overflow-hidden">
         {loading ? (
           <div className="py-20 text-center text-forest/60">
             <div className="inline-block animate-spin rounded-full h-8 w-8 border-2 border-sage border-t-transparent mb-2"></div>

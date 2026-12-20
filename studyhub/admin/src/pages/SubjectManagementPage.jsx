@@ -101,14 +101,14 @@ export default function SubjectManagementPage() {
         </div>
         <button
           onClick={() => setIsAddModalOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-sage hover:bg-sage-dark text-alabaster font-semibold text-xs flex items-center gap-2 shadow-xs transition-colors self-start"
+          className="px-4 py-2.5 rounded-xl btn-3d-sage font-bold text-xs flex items-center gap-2 self-start"
         >
           <Plus className="w-4 h-4" />
           Add New Subject
         </button>
       </div>
 
-      <div className="bg-white rounded-3xl border border-[#CBD5CE]/60 shadow-2xs overflow-hidden">
+      <div className="surface-3d rounded-3xl overflow-hidden">
         {loading ? (
           <div className="py-20 text-center text-forest/60">
             <div className="inline-block animate-spin rounded-full h-8 w-8 border-2 border-sage border-t-transparent mb-2"></div>

@@ -17,6 +17,7 @@ import AnalyticsPage from './pages/AnalyticsPage';
 export default function App() {
   const { isAuthenticated, isLoading } = useAdminAuth();
   const [activeTab, setActiveTab] = useState('overview');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [dbHealth, setDbHealth] = useState(null);
 
   useEffect(() => {
@@ -64,17 +65,26 @@ export default function App() {
   const meta = getPageMeta();
 
   return (
-    <div className="min-h-screen flex bg-alabaster text-forest">
+    <div className="min-h-screen flex text-forest">
       
-      {/* Fixed Sidebar */}
-      <AdminSidebar activeTab={activeTab} onTabChange={setActiveTab} />
+      {/* Sidebar (Desktop fixed + Mobile drawer) */}
+      <AdminSidebar
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        <AdminHeader title={meta.title} subtitle={meta.subtitle} />
+        <AdminHeader
+          title={meta.title}
+          subtitle={meta.subtitle}
+          onOpenMenu={() => setMobileMenuOpen(true)}
+        />
 
         {dbHealth && dbHealth.persistent === false && (
-          <div className="mx-6 sm:mx-8 mt-4 p-4 rounded-2xl bg-terracotta/10 border border-terracotta/40 text-forest flex items-start gap-3">
+          <div className="mx-4 sm:mx-8 mt-4 p-4 rounded-2xl glass-3d border-terracotta/40 text-forest flex items-start gap-3">
             <AlertTriangle className="w-5 h-5 text-terracotta shrink-0 mt-0.5" />
             <div className="text-xs space-y-1">
               <p className="font-bold text-terracotta">
@@ -88,7 +98,7 @@ export default function App() {
           </div>
         )}
 
-        <main className="flex-1 p-6 sm:p-8 max-w-7xl w-full mx-auto">
+        <main key={activeTab} className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto animate-fadeIn">
           {activeTab === 'overview' && <OverviewPage onNavigate={setActiveTab} />}
           {activeTab === 'students' && <StudentManagementPage />}
           {activeTab === 'resources' && <ResourceManagementPage />}

@@ -54,15 +54,15 @@ export default function AnalyticsPage() {
         </div>
         <button
           onClick={loadAnalytics}
-          className="p-2 rounded-xl bg-white border border-[#CBD5CE] text-xs font-semibold text-forest hover:bg-palesage flex items-center gap-1.5"
+          className="px-3.5 py-2 rounded-xl btn-3d-light text-xs font-bold text-forest flex items-center gap-1.5"
         >
-          <RefreshCw className="w-3.5 h-3.5" />
+          <RefreshCw className="w-3.5 h-3.5 text-sage" />
           Refresh Charts
         </button>
       </div>
 
       {/* CHART 1: DAILY VISITOR & VIEW ACTIVITY */}
-      <div className="p-6 rounded-3xl bg-white border border-[#CBD5CE]/60 shadow-2xs space-y-4">
+      <div className="p-6 rounded-3xl surface-3d space-y-4">
         <div>
           <h3 className="font-bold text-forest text-base flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-sage" />
@@ -106,7 +106,7 @@ export default function AnalyticsPage() {
       {/* CHART 2: DAILY LOGINS & DOWNLOADS */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
-        <div className="p-6 rounded-3xl bg-white border border-[#CBD5CE]/60 shadow-2xs space-y-4">
+        <div className="p-6 rounded-3xl surface-3d space-y-4">
           <div>
             <h3 className="font-bold text-forest text-base flex items-center gap-2">
               <Download className="w-4 h-4 text-terracotta" />
@@ -131,7 +131,7 @@ export default function AnalyticsPage() {
         </div>
 
         {/* CHART 3: RESOURCES BY SUBJECT */}
-        <div className="p-6 rounded-3xl bg-white border border-[#CBD5CE]/60 shadow-2xs space-y-4">
+        <div className="p-6 rounded-3xl surface-3d space-y-4">
           <div>
             <h3 className="font-bold text-forest text-base flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-sage" />
@@ -156,7 +156,7 @@ export default function AnalyticsPage() {
       </div>
 
       {/* TOP 10 MOST DOWNLOADED PDFS */}
-      <div className="p-6 rounded-3xl bg-white border border-[#CBD5CE]/60 shadow-2xs space-y-4">
+      <div className="p-6 rounded-3xl surface-3d space-y-4">
         <div>
           <h3 className="font-bold text-forest text-base">Top 10 Most Downloaded Educational PDFs</h3>
           <p className="text-xs text-forest/60">Ranked by total student downloads.</p>

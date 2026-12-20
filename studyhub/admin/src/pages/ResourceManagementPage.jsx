@@ -246,7 +246,7 @@ export default function ResourceManagementPage() {
         </div>
         <button
           onClick={() => setIsUploadModalOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-sage hover:bg-sage-dark text-alabaster font-semibold text-xs flex items-center gap-2 shadow-xs transition-colors self-start"
+          className="px-4 py-2.5 rounded-xl btn-3d-sage font-bold text-xs flex items-center gap-2 self-start"
         >
           <Plus className="w-4 h-4" />
           Upload New Document (PDF)
@@ -293,7 +293,7 @@ export default function ResourceManagementPage() {
       )}
 
       {/* Filter and Search Bar */}
-      <div className="p-4 rounded-2xl bg-white border border-[#CBD5CE]/60 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="p-4 rounded-2xl glass-3d grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <div className="relative">
           <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-forest/40" />
           <input
@@ -358,7 +358,7 @@ export default function ResourceManagementPage() {
       </div>
 
       {/* Resource Table */}
-      <div className="bg-white rounded-3xl border border-[#CBD5CE]/60 shadow-2xs overflow-hidden">
+      <div className="surface-3d rounded-3xl overflow-hidden">
         {loading ? (
           <div className="py-20 text-center text-forest/60">
             <div className="inline-block animate-spin rounded-full h-8 w-8 border-2 border-sage border-t-transparent mb-2"></div>
