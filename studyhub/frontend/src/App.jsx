@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import AuthModal from './components/AuthModal';
-import PdfViewerModal from './components/PdfViewerModal';
+import PdfViewerModal, { preloadPdfJs } from './components/PdfViewerModal';
 import AiSummaryModal from './components/AiSummaryModal';
 import QuizModal from './components/QuizModal';
 import { api } from './services/api';
@@ -33,17 +33,24 @@ export default function App() {
   const [previewResource, setPreviewResource] = useState(null);
   const [summaryResource, setSummaryResource] = useState(null);
   const [quizResource, setQuizResource] = useState(null);
+  const [quizRefreshKey, setQuizRefreshKey] = useState(0);
 
-  // Pre-warm backend and sync state if user navigates back/forward in history
+  // Pre-warm backend, softly preload PDF.js on idle, and sync history popstate
   useEffect(() => {
     api.prewarmBackend();
+    const preloadTimer = setTimeout(() => {
+      preloadPdfJs().catch(() => {});
+    }, 1500);
     const handlePopState = () => {
       const params = new URLSearchParams(window.location.search);
       setCurrentPage(params.get('page') || 'home');
       setLoginTab(params.get('tab') || 'login');
     };
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    return () => {
+      clearTimeout(preloadTimer);
+      window.removeEventListener('popstate', handlePopState);
+    };
   }, []);
 
   const navigateTo = (pageId, extraParams = {}) => {
@@ -77,16 +84,18 @@ export default function App() {
           />
         )}
         {currentPage === 'resources' && (
-          <ResourcesPage 
+          <ResourcesPage
+            quizRefreshKey={quizRefreshKey}
             onSelectResource={(res) => setPreviewResource(res)}
             onOpenSummary={(res) => setSummaryResource(res)}
             onOpenQuiz={(res) => setQuizResource(res)}
           />
         )}
         {currentPage === 'pyqs' && (
-          <PyqsPage 
+          <PyqsPage
             onSelectResource={(res) => setPreviewResource(res)}
             onOpenSummary={(res) => setSummaryResource(res)}
+            onOpenQuiz={(res) => setQuizResource(res)}
           />
         )}
         {currentPage === 'feedback' && (
@@ -128,6 +137,10 @@ export default function App() {
             setPreviewResource(null);
             setSummaryResource(res);
           }}
+          onOpenQuiz={(res) => {
+            setPreviewResource(null);
+            setQuizResource(res);
+          }}
         />
       )}
 
@@ -150,6 +163,7 @@ export default function App() {
             setQuizResource(null);
             setPreviewResource(res);
           }}
+          onQuizGenerated={() => setQuizRefreshKey((k) => k + 1)}
         />
       )}
 

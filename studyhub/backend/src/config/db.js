@@ -452,6 +452,20 @@ async function initializePostgresSchemaAndSeeds(pool) {
       await pool.query('CREATE INDEX IF NOT EXISTS idx_resource_quizzes_resource ON resource_quizzes(resource_id)');
       await pool.query('CREATE INDEX IF NOT EXISTS idx_resource_quizzes_published ON resource_quizzes(is_published)');
       await pool.query('CREATE INDEX IF NOT EXISTS idx_quiz_attempts_student ON student_quiz_attempts(student_id, completed_at DESC)');
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS student_custom_quizzes (
+          id SERIAL PRIMARY KEY,
+          student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+          resource_id VARCHAR(50) NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+          title VARCHAR(255) NOT NULL,
+          difficulty VARCHAR(20) DEFAULT 'Mixed',
+          questions_json TEXT NOT NULL,
+          question_count INT DEFAULT 10,
+          model_used VARCHAR(80),
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await pool.query('CREATE INDEX IF NOT EXISTS idx_custom_quizzes_student ON student_custom_quizzes(student_id, resource_id)');
       console.log('✅ Unit-wise AI quiz tables verified in PostgreSQL.');
     } catch (quizTblErr) {
       console.warn('Notice ensuring AI quiz tables in PostgreSQL:', quizTblErr.message);

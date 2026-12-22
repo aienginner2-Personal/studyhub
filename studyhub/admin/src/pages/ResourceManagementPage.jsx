@@ -372,61 +372,63 @@ export default function ResourceManagementPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-palesage/60 border-b border-[#CBD5CE]/40 text-forest/70 uppercase tracking-wider text-[11px] font-bold">
+              <thead className="bg-palesage/60 border-b border-[#CBD5CE]/40 text-forest/70 uppercase tracking-wider text-[10px] font-bold">
                 <tr>
-                  <th className="py-3 px-4">Document Title</th>
-                  <th className="py-3 px-4">Subject</th>
-                  <th className="py-3 px-4">Year / Sem</th>
-                  <th className="py-3 px-4">Unit</th>
-                  <th className="py-3 px-4">Branch</th>
-                  <th className="py-3 px-4">Category</th>
-                  <th className="py-3 px-4">Downloads</th>
-                  <th className="py-3 px-4">File Size</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 pl-4 pr-2.5">Document</th>
+                  <th className="py-3 px-2.5">Subject</th>
+                  <th className="py-3 px-2.5">Year / Unit</th>
+                  <th className="py-3 px-2.5">Type</th>
+                  <th className="py-3 px-2.5 text-center">DL</th>
+                  <th className="py-3 pl-2.5 pr-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#CBD5CE]/20 text-forest">
                 {resources.map((res) => (
                   <tr key={res.id} className="hover:bg-palesage/30 transition-colors">
-                    <td className="py-3.5 px-4 font-semibold max-w-xs truncate">
-                      {res.title}
-                      {res.badge && (
-                        <span className="ml-2 px-2 py-0.5 rounded-full bg-terracotta/15 text-terracotta text-[10px] font-bold">
-                          {res.badge}
-                        </span>
-                      )}
+                    <td className="py-3 pl-4 pr-2.5 max-w-[230px]">
+                      <div className="font-semibold truncate" title={res.title}>
+                        {res.title}
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-forest/55 font-mono">
+                        <span>{res.file_size}</span>
+                        {res.badge && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-terracotta/15 text-terracotta font-sans font-bold">
+                            {res.badge}
+                          </span>
+                        )}
+                      </div>
                     </td>
-                    <td className="py-3.5 px-4">
-                      <span className="font-mono text-sage font-bold">[{res.subject_code}]</span> {res.subject_name}
+                    <td className="py-3 px-2.5 max-w-[180px]">
+                      <div className="font-mono text-sage font-bold text-[11px]">{res.subject_code}</div>
+                      <div className="text-[11px] text-forest/70 truncate" title={res.subject_name}>
+                        {res.subject_name}
+                      </div>
                     </td>
-                    <td className="py-3.5 px-4 font-mono">
-                      Y{res.year} • S{res.semester}
+                    <td className="py-3 px-2.5 whitespace-nowrap">
+                      <div className="font-mono text-[11px] font-semibold">
+                        Y{res.year}•S{res.semester}{' '}
+                        <span className="uppercase text-forest/50 text-[10px]">{res.department}</span>
+                      </div>
+                      <div className="mt-0.5">
+                        {res.unit_number ? (
+                          <span className="px-1.5 py-0.5 rounded-full bg-sage/15 text-sage-dark font-bold text-[10px]">
+                            Unit {res.unit_number}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-forest/40">General</span>
+                        )}
+                      </div>
                     </td>
-                    <td className="py-3.5 px-4">
-                      {res.unit_number ? (
-                        <span className="px-2 py-0.5 rounded-full bg-sage/15 text-sage-dark font-bold text-[10px] whitespace-nowrap">
-                          Unit {res.unit_number}
-                        </span>
-                      ) : (
-                        <span className="text-[10px] text-forest/40">—</span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 uppercase font-mono text-[11px]">
-                      {res.department}
-                    </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-2.5 whitespace-nowrap">
                       <span className="px-2 py-0.5 rounded-full bg-palesage text-forest font-semibold text-[10px] uppercase">
                         {res.category}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-sage">
+                    <td className="py-3 px-2.5 font-mono font-bold text-sage text-center">
                       {res.downloads_count}
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-forest/60">
-                      {res.file_size}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="py-3 pl-2.5 pr-4 text-right whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1">
                         <button
                           onClick={() => setQuizResource(res)}
                           className={`px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-colors border whitespace-nowrap ${
@@ -434,12 +436,12 @@ export default function ResourceManagementPage() {
                               ? quizMap[res.id].is_published
                                 ? 'bg-sage/15 border-sage/40 text-sage-dark hover:bg-sage/25'
                                 : 'bg-amber-500/15 border-amber-500/40 text-amber-900'
-                              : 'bg-white border-[#CBD5CE] text-forest/70 hover:text-sage hover:border-sage/50'
+                              : 'bg-white border-[#CBD5CE] text-forest/75 hover:text-sage hover:border-sage/50'
                           }`}
                           title={quizMap[res.id] ? 'Review or Edit AI Quiz' : 'Generate AI Quiz from this PDF'}
                         >
                           <Sparkles className="w-3 h-3" />
-                          {quizMap[res.id] ? `${quizMap[res.id].question_count}Q Quiz` : 'AI Quiz'}
+                          {quizMap[res.id] ? `${quizMap[res.id].question_count}Q` : 'AI Quiz'}
                         </button>
                         <button
                           onClick={() => setEditingResource({ ...res })}

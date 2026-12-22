@@ -7,7 +7,7 @@ import {
   Layers, CheckCircle, Clock, FileText, ChevronRight, Info, X, ExternalLink, Sparkles, Trophy
 } from 'lucide-react';
 
-export default function ResourcesPage({ onSelectResource, onOpenSummary, onOpenQuiz }) {
+export default function ResourcesPage({ onSelectResource, onOpenSummary, onOpenQuiz, quizRefreshKey = 0 }) {
   const { isAuthenticated, openAuthModal } = useAuth();
   
   // Filter States - initialized from URL parameters if present
@@ -65,7 +65,7 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary, onOpenQ
         setQuizMap(map);
       }
     }).catch(() => {});
-  }, []);
+  }, [quizRefreshKey]);
 
   // Load Academic Years & Subjects on Mount
   useEffect(() => {
@@ -128,7 +128,7 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary, onOpenQ
     }
 
     try {
-      await api.downloadResourceFile(resource.id, `${resource.title}.pdf`);
+      await api.downloadResourceFile(resource.id, `${resource.title}.pdf`, null, resource.file_path);
     } catch (err) {
       alert('Download error: ' + err.message);
     }
@@ -484,14 +484,24 @@ export default function ResourcesPage({ onSelectResource, onOpenSummary, onOpenQ
                     PDF
                   </button>
                 </div>
-                {onOpenQuiz && quizMap[res.id] && (
-                  <button
-                    onClick={() => onOpenQuiz(res)}
-                    className="mt-3 w-full py-2 px-3 rounded-xl btn-3d-terra text-xs font-bold flex items-center justify-center gap-1.5"
-                  >
-                    <Trophy className="w-3.5 h-3.5" />
-                    Take {res.unit_number ? `Unit ${res.unit_number} ` : ''}Quiz ({quizMap[res.id].question_count} MCQs)
-                  </button>
+                {onOpenQuiz && (
+                  quizMap[res.id] ? (
+                    <button
+                      onClick={() => onOpenQuiz(res)}
+                      className="mt-3 w-full py-2 px-3 rounded-xl btn-3d-terra text-xs font-bold flex items-center justify-center gap-1.5"
+                    >
+                      <Trophy className="w-3.5 h-3.5" />
+                      Take {res.unit_number ? `Unit ${res.unit_number} ` : ''}Quiz ({quizMap[res.id].question_count} MCQs)
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => onOpenQuiz(res)}
+                      className="mt-3 w-full py-2 px-3 rounded-xl btn-3d-light border-sage/40 text-sage-dark text-xs font-bold flex items-center justify-center gap-1.5"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-terracotta" />
+                      Generate {res.unit_number ? `Unit ${res.unit_number} ` : ''}AI Quiz
+                    </button>
+                  )
                 )}
               </TiltCard>
             ))}

@@ -253,3 +253,18 @@ CREATE TABLE IF NOT EXISTS student_quiz_attempts (
 
 CREATE INDEX IF NOT EXISTS idx_quiz_attempts_student ON student_quiz_attempts(student_id, completed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_quiz_attempts_quiz ON student_quiz_attempts(quiz_id);
+
+-- 15. STUDENT CUSTOM PRACTICE QUIZZES (Lets students generate fresh quizzes without overwriting Admin curated quizzes)
+CREATE TABLE IF NOT EXISTS student_custom_quizzes (
+    id SERIAL PRIMARY KEY,
+    student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    resource_id VARCHAR(50) NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+    title VARCHAR(255) NOT NULL,
+    difficulty VARCHAR(20) DEFAULT 'Mixed',
+    questions_json TEXT NOT NULL,
+    question_count INT DEFAULT 10,
+    model_used VARCHAR(80),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_custom_quizzes_student ON student_custom_quizzes(student_id, resource_id);

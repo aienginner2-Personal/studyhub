@@ -54,7 +54,7 @@ export default function HomePage({ onSelectResource, onNavigate }) {
       return;
     }
     try {
-      await api.downloadResourceFile(resource.id, `${resource.title}.pdf`);
+      await api.downloadResourceFile(resource.id, `${resource.title}.pdf`, null, resource.file_path);
     } catch (err) {
       alert('Download error: ' + err.message);
     }

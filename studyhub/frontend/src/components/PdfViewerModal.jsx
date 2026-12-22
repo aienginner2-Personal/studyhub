@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   X, Download, FileText, ExternalLink, RefreshCw,
-  ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Layers, Sparkles
+  ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Layers, Sparkles, Trophy
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -9,7 +9,7 @@ import { useAuth } from '../context/AuthContext';
 const PDFJS_CDN_BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69';
 let pdfjsPromise = null;
 
-async function loadPdfJs() {
+export async function preloadPdfJs() {
   if (!pdfjsPromise) {
     pdfjsPromise = import(/* @vite-ignore */ `${PDFJS_CDN_BASE}/build/pdf.min.mjs`).then((mod) => {
       mod.GlobalWorkerOptions.workerSrc = `${PDFJS_CDN_BASE}/build/pdf.worker.min.mjs`;
@@ -22,7 +22,26 @@ async function loadPdfJs() {
   return pdfjsPromise;
 }
 
-export default function PdfViewerModal({ resource, onClose, onOpenSummary }) {
+function parseFileSizeMb(sizeStr) {
+  if (!sizeStr || typeof sizeStr !== 'string') return 5;
+  const match = sizeStr.match(/([\d.]+)\s*(KB|MB|GB|B)/i);
+  if (!match) return 5;
+  const val = parseFloat(match[1]);
+  const unit = match[2].toUpperCase();
+  if (unit === 'B') return val / (1024 * 1024);
+  if (unit === 'KB') return val / 1024;
+  if (unit === 'GB') return val * 1024;
+  return val;
+}
+
+function getDirectPdfUrl(resource, fallbackUrl) {
+  const fp = resource?.file_path || '';
+  if (fp.startsWith('blob:')) return fp.slice(5);
+  if (fp.startsWith('http://') || fp.startsWith('https://')) return fp;
+  return fallbackUrl;
+}
+
+export default function PdfViewerModal({ resource, onClose, onOpenSummary, onOpenQuiz }) {
   const { isAuthenticated, openAuthModal } = useAuth();
   const isMobileBrowser = typeof navigator !== 'undefined' &&
     /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
@@ -54,10 +73,14 @@ export default function PdfViewerModal({ resource, onClose, onOpenSummary }) {
   }, [resource?.id, isAuthenticated]);
 
   const apiBase = (import.meta.env.VITE_API_BASE_URL || 'https://studyhub-srqh.onrender.com/api').replace(/\/+$/, '');
-  const previewUrl = resource ? `${apiBase}/resources/${resource.id}/preview` : '';
+  const fallbackPreviewUrl = resource ? `${apiBase}/resources/${resource.id}/preview` : '';
+  const directPreviewUrl = getDirectPdfUrl(resource, fallbackPreviewUrl);
+  const previewUrl = directPreviewUrl || fallbackPreviewUrl;
   const googleViewerUrl = `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(previewUrl)}`;
+  const isSmallPdf = parseFileSizeMb(resource?.file_size) <= 3.5;
 
-  // Load PDF document progressively via HTTP 206 Byte-Range requests
+  // Load PDF document directly from Cloud CDN (zero Render 302 hop!).
+  // Small PDFs (<= 3.5 MB) stream in 1 single CDN fetch; large PDFs use 512 KB byte-range streaming.
   useEffect(() => {
     if (!resource || viewerMode !== 'pdfjs') return;
 
@@ -72,29 +95,43 @@ export default function PdfViewerModal({ resource, onClose, onOpenSummary }) {
     setPageNum(1);
     setZoom(1);
 
+    const openWithUrl = async (targetUrl, useSingleStream) => {
+      const pdfjsLib = await preloadPdfJs();
+      if (cancelled) return null;
+
+      loadingTask = pdfjsLib.getDocument({
+        url: targetUrl,
+        rangeChunkSize: useSingleStream ? 1048576 : 524288,
+        disableAutoFetch: !useSingleStream,
+        disableStream: !useSingleStream,
+        cMapUrl: `${PDFJS_CDN_BASE}/cmaps/`,
+        cMapPacked: true
+      });
+
+      loadingTask.onProgress = ({ loaded }) => {
+        if (!cancelled && loaded) {
+          setLoadedKb(Math.round(loaded / 1024));
+        }
+      };
+
+      return loadingTask.promise;
+    };
+
     (async () => {
       try {
-        const pdfjsLib = await loadPdfJs();
-        if (cancelled) return;
-
-        loadingTask = pdfjsLib.getDocument({
-          url: previewUrl,
-          rangeChunkSize: 524288, // 512 KB progressive chunks for fewer round-trips
-          disableAutoFetch: true, // Fetch ONLY pages currently viewed instead of whole 17 MB PDF
-          disableStream: true,    // Force HTTP 206 Range streaming
-          cMapUrl: `${PDFJS_CDN_BASE}/cmaps/`,
-          cMapPacked: true
-        });
-
-        loadingTask.onProgress = ({ loaded }) => {
-          if (!cancelled && loaded) {
-            setLoadedKb(Math.round(loaded / 1024));
+        let doc;
+        try {
+          doc = await openWithUrl(directPreviewUrl, isSmallPdf);
+        } catch (primaryErr) {
+          if (cancelled || directPreviewUrl === fallbackPreviewUrl) throw primaryErr;
+          if (loadingTask) {
+            loadingTask.destroy().catch(() => {});
+            loadingTask = null;
           }
-        };
-
-        const doc = await loadingTask.promise;
-        if (cancelled) {
-          doc.destroy();
+          doc = await openWithUrl(fallbackPreviewUrl, isSmallPdf);
+        }
+        if (cancelled || !doc) {
+          if (doc) doc.destroy();
           return;
         }
         setPdfDoc(doc);
@@ -115,7 +152,7 @@ export default function PdfViewerModal({ resource, onClose, onOpenSummary }) {
         loadingTask.destroy().catch(() => {});
       }
     };
-  }, [resource?.id, viewerMode, previewUrl]);
+  }, [resource?.id, viewerMode, directPreviewUrl, fallbackPreviewUrl, isSmallPdf]);
 
   // Render active page onto HiDPI canvas & warm up next page in background
   const renderPage = useCallback(async () => {
@@ -197,7 +234,8 @@ export default function PdfViewerModal({ resource, onClose, onOpenSummary }) {
       await api.downloadResourceFile(
         resource.id,
         `${resource.title || 'document'}.pdf`,
-        (pct) => setDownloadPercent(pct)
+        (pct) => setDownloadPercent(pct),
+        resource.file_path
       );
     } catch (err) {
       alert('Download error: ' + err.message);
@@ -255,6 +293,18 @@ export default function PdfViewerModal({ resource, onClose, onOpenSummary }) {
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">AI Summary</span>
+              </button>
+            )}
+
+            {/* AI Quiz */}
+            {onOpenQuiz && (
+              <button
+                onClick={() => onOpenQuiz(resource)}
+                className="px-2.5 sm:px-3 py-2 rounded-xl bg-terracotta/15 hover:bg-terracotta/25 border border-terracotta/40 text-terracotta-dark text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all"
+                title="Take or Generate AI Quiz for this PDF"
+              >
+                <Trophy className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Quiz</span>
               </button>
             )}
 

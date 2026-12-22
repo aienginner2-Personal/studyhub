@@ -238,3 +238,17 @@ CREATE TABLE IF NOT EXISTS student_quiz_attempts (
 
 CREATE INDEX IF NOT EXISTS idx_quiz_attempts_student ON student_quiz_attempts(student_id, completed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_quiz_attempts_quiz ON student_quiz_attempts(quiz_id);
+
+CREATE TABLE IF NOT EXISTS student_custom_quizzes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    resource_id TEXT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    difficulty TEXT DEFAULT 'Mixed',
+    questions_json TEXT NOT NULL,
+    question_count INTEGER DEFAULT 10,
+    model_used TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_custom_quizzes_student ON student_custom_quizzes(student_id, resource_id);

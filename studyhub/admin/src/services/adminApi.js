@@ -242,11 +242,11 @@ export const adminApi = {
     return handleResponse(res);
   },
 
-  async generateQuiz(resourceId, questionCount = 10) {
+  async generateQuiz(resourceId, questionCount = 10, difficulty = 'Mixed') {
     const res = await fetch(`${API_BASE}/admin/quizzes/resources/${resourceId}/generate`, {
       method: 'POST',
       headers: getAdminHeaders(),
-      body: JSON.stringify({ questionCount })
+      body: JSON.stringify({ questionCount, difficulty })
     });
     return handleResponse(res);
   },

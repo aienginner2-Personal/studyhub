@@ -185,6 +185,7 @@ async function getStudentDashboard(req, res) {
            r.department,
            r.category,
            r.file_size,
+           r.file_path,
            r.exam_year,
            r.exam_type,
            r.unit_number,

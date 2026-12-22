@@ -137,10 +137,55 @@ export const api = {
     return `${API_BASE}/resources/${id}/download?token=${token || ''}`;
   },
 
-  async downloadResourceFile(id, filename = 'document.pdf', onProgress = null) {
+  async downloadResourceFile(id, filename = 'document.pdf', onProgress = null, filePath = '') {
     const token = localStorage.getItem('studyhub_student_token');
     if (!token) {
       throw new Error('AUTH_REQUIRED');
+    }
+
+    // Fast path: download directly from public Vercel Blob CDN (zero Render 302 round-trips!)
+    const directBlobUrl = typeof filePath === 'string' && filePath.startsWith('blob:')
+      ? filePath.slice(5)
+      : (typeof filePath === 'string' && /^https?:\/\//i.test(filePath) ? filePath : '');
+
+    if (directBlobUrl) {
+      try {
+        const directRes = await fetch(directBlobUrl);
+        if (directRes.ok) {
+          const totalLen = parseInt(directRes.headers.get('content-length') || '0', 10);
+          let blob;
+          if (totalLen > 0 && directRes.body && typeof onProgress === 'function') {
+            const reader = directRes.body.getReader();
+            const chunks = [];
+            let received = 0;
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              chunks.push(value);
+              received += value.byteLength;
+              onProgress(Math.min(100, Math.round((received / totalLen) * 100)));
+            }
+            blob = new Blob(chunks, { type: 'application/pdf' });
+          } else {
+            blob = await directRes.blob();
+            if (typeof onProgress === 'function') onProgress(100);
+          }
+
+          const downloadUrl = window.URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = downloadUrl;
+          link.download = filename;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.URL.revokeObjectURL(downloadUrl);
+
+          this.recordStudentActivity(id, 'download').catch(() => {});
+          return;
+        }
+      } catch (directErr) {
+        // Fall back to authenticated backend endpoint below
+      }
     }
 
     const url = `${API_BASE}/resources/${id}/download`;
@@ -298,11 +343,21 @@ export const api = {
     return handleResponse(res);
   },
 
-  async submitQuiz(resourceId, answers) {
+  async generateStudentQuiz(resourceId, { questionCount = 10, difficulty = 'Mixed', mode = 'default' } = {}) {
+    const res = await fetch(`${API_BASE}/quizzes/resources/${resourceId}/generate`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ questionCount, difficulty, mode })
+    });
+    responseCache.delete(`${API_BASE}/quizzes/available-ids`);
+    return handleResponse(res);
+  },
+
+  async submitQuiz(resourceId, answers, customQuizId = null) {
     const res = await fetch(`${API_BASE}/quizzes/resources/${resourceId}/submit`, {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ answers })
+      body: JSON.stringify({ answers, ...(customQuizId ? { customQuizId } : {}) })
     });
     return handleResponse(res);
   },

@@ -136,7 +136,7 @@ export default function StudentDashboardPage({ onSelectResource, onOpenSummary, 
   const handleDownloadPdf = async (resItem) => {
     setDownloadingId(resItem.id);
     try {
-      await api.downloadResourceFile(resItem.id, `${resItem.title || 'document'}.pdf`);
+      await api.downloadResourceFile(resItem.id, `${resItem.title || 'document'}.pdf`, null, resItem.file_path);
       await loadDashboard(false);
     } catch (err) {
       alert('Download error: ' + err.message);
@@ -898,7 +898,7 @@ export default function StudentDashboardPage({ onSelectResource, onOpenSummary, 
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-[#CBD5CE]/50 flex items-center justify-between gap-2">
+                  <div className="pt-3 border-t border-[#CBD5CE]/50 flex flex-wrap items-center justify-between gap-2">
                     <button
                       onClick={() => handleOpenPreview(item)}
                       className="flex-1 py-1.5 px-2.5 rounded-xl bg-white hover:bg-palesage border border-[#CBD5CE] text-xs font-semibold text-forest flex items-center justify-center gap-1 transition-colors"
@@ -913,6 +913,15 @@ export default function StudentDashboardPage({ onSelectResource, onOpenSummary, 
                       >
                         <Sparkles className="w-3.5 h-3.5" />
                         Summary
+                      </button>
+                    )}
+                    {onOpenQuiz && (
+                      <button
+                        onClick={() => onOpenQuiz(item)}
+                        className="flex-1 py-1.5 px-2.5 rounded-xl bg-terracotta/12 hover:bg-terracotta/22 border border-terracotta/40 text-terracotta-dark text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
+                      >
+                        <Trophy className="w-3.5 h-3.5" />
+                        Quiz
                       </button>
                     )}
                     <button

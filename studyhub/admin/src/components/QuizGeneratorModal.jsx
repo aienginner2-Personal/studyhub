@@ -12,6 +12,7 @@ export default function QuizGeneratorModal({ resource, onClose, onSaved }) {
   const [statusMsg, setStatusMsg] = useState('');
 
   const [questionCount, setQuestionCount] = useState(10);
+  const [difficulty, setDifficulty] = useState('Mixed');
   const [quizTitle, setQuizTitle] = useState('');
   const [isPublished, setIsPublished] = useState(true);
   const [modelUsed, setModelUsed] = useState('');
@@ -53,7 +54,7 @@ export default function QuizGeneratorModal({ resource, onClose, onSaved }) {
     setErrorMsg('');
     setStatusMsg('');
     try {
-      const res = await adminApi.generateQuiz(resource.id, questionCount);
+      const res = await adminApi.generateQuiz(resource.id, questionCount, difficulty);
       if (res.success && res.quiz) {
         setHasQuiz(true);
         setQuizTitle(res.quiz.title || quizTitle);
@@ -218,9 +219,9 @@ export default function QuizGeneratorModal({ resource, onClose, onSaved }) {
                 </p>
               </div>
 
-              <div className="flex items-center justify-center gap-2">
+              <div className="flex flex-wrap items-center justify-center gap-2">
                 <span className="text-xs font-semibold text-forest">Questions:</span>
-                {[10, 12, 15].map((cnt) => (
+                {[5, 10, 12, 15].map((cnt) => (
                   <button
                     key={cnt}
                     type="button"
@@ -232,6 +233,24 @@ export default function QuizGeneratorModal({ resource, onClose, onSaved }) {
                     }`}
                   >
                     {cnt} MCQs
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <span className="text-xs font-semibold text-forest">Difficulty:</span>
+                {['Mixed', 'Easy', 'Moderate', 'Hard'].map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    onClick={() => setDifficulty(level)}
+                    className={`px-3 py-1 rounded-xl text-xs font-semibold border transition-colors ${
+                      difficulty === level
+                        ? 'bg-forest text-white border-forest'
+                        : 'bg-alabaster text-forest border-[#CBD5CE] hover:bg-palesage'
+                    }`}
+                  >
+                    {level}
                   </button>
                 ))}
               </div>
@@ -274,9 +293,20 @@ export default function QuizGeneratorModal({ resource, onClose, onSaved }) {
                     onChange={(e) => setQuestionCount(parseInt(e.target.value, 10))}
                     className="px-2 py-2 rounded-xl border border-[#CBD5CE] text-xs bg-white"
                   >
+                    <option value={5}>5Q</option>
                     <option value={10}>10Q</option>
                     <option value={12}>12Q</option>
                     <option value={15}>15Q</option>
+                  </select>
+                  <select
+                    value={difficulty}
+                    onChange={(e) => setDifficulty(e.target.value)}
+                    className="px-2 py-2 rounded-xl border border-[#CBD5CE] text-xs bg-white"
+                  >
+                    <option value="Mixed">Mixed</option>
+                    <option value="Easy">Easy</option>
+                    <option value="Moderate">Moderate</option>
+                    <option value="Hard">Hard</option>
                   </select>
                   <button
                     onClick={handleGenerate}

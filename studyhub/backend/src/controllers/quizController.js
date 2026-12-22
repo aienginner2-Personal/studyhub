@@ -2,6 +2,22 @@ const db = require('../config/db');
 const geminiService = require('../services/geminiService');
 
 let quizTablesReadyPromise = null;
+const inFlightQuizzes = new Map();
+const studentQuizGenTimestamps = new Map();
+const MAX_STUDENT_QUIZ_GENS = 4;
+const STUDENT_QUIZ_WINDOW_MS = 5 * 60 * 1000;
+
+function checkStudentQuizLimit(studentId) {
+  const now = Date.now();
+  const list = (studentQuizGenTimestamps.get(studentId) || []).filter((ts) => now - ts < STUDENT_QUIZ_WINDOW_MS);
+  if (list.length >= MAX_STUDENT_QUIZ_GENS) {
+    studentQuizGenTimestamps.set(studentId, list);
+    return false;
+  }
+  list.push(now);
+  studentQuizGenTimestamps.set(studentId, list);
+  return true;
+}
 
 function getIstDateString(offsetDays = 0) {
   const d = new Date(Date.now() + offsetDays * 86400000);
@@ -66,6 +82,19 @@ async function ensureQuizTables() {
           updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
         )
       `);
+      await db.run(`
+        CREATE TABLE IF NOT EXISTS student_custom_quizzes (
+          id SERIAL PRIMARY KEY,
+          student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+          resource_id VARCHAR(50) NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+          title VARCHAR(255) NOT NULL,
+          difficulty VARCHAR(20) DEFAULT 'Mixed',
+          questions_json TEXT NOT NULL,
+          question_count INT DEFAULT 10,
+          model_used VARCHAR(80),
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
     } else {
       await db.run(`
         CREATE TABLE IF NOT EXISTS resource_quizzes (
@@ -114,9 +143,23 @@ async function ensureQuizTables() {
           updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
       `);
+      await db.run(`
+        CREATE TABLE IF NOT EXISTS student_custom_quizzes (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+          resource_id TEXT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+          title TEXT NOT NULL,
+          difficulty TEXT DEFAULT 'Mixed',
+          questions_json TEXT NOT NULL,
+          question_count INTEGER DEFAULT 10,
+          model_used TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
     }
     await db.run('CREATE INDEX IF NOT EXISTS idx_resource_quizzes_resource ON resource_quizzes(resource_id)');
     await db.run('CREATE INDEX IF NOT EXISTS idx_quiz_attempts_student ON student_quiz_attempts(student_id, completed_at DESC)');
+    await db.run('CREATE INDEX IF NOT EXISTS idx_custom_quizzes_student ON student_custom_quizzes(student_id, resource_id)');
   })().catch((err) => {
     quizTablesReadyPromise = null;
     throw err;
@@ -290,8 +333,167 @@ async function getPublicQuizByResource(req, res) {
 }
 
 /**
+ * POST /api/quizzes/resources/:resourceId/generate
+ * Student AI Quiz Generator:
+ * - If no official quiz exists yet (and mode !== 'custom'), creates & publishes the official quiz for everyone!
+ * - If an official quiz already exists (or mode === 'custom'), creates a personal practice quiz in student_custom_quizzes
+ *   so the student can generate fresh MCQs without overwriting Admin's curated quiz!
+ */
+async function studentGenerateQuiz(req, res) {
+  try {
+    await ensureQuizTables();
+    const { resourceId } = req.params;
+    const studentId = req.student.id;
+    const questionCount = Math.min(15, Math.max(5, parseInt(req.body?.questionCount, 10) || 10));
+    const difficulty = ['Easy', 'Moderate', 'Hard', 'Mixed'].includes(req.body?.difficulty)
+      ? req.body.difficulty
+      : 'Mixed';
+    const mode = req.body?.mode === 'custom' ? 'custom' : 'default';
+
+    const resource = await db.get('SELECT * FROM resources WHERE id = ? AND is_available = TRUE', [resourceId]);
+    if (!resource) {
+      return res.status(404).json({ success: false, message: 'PDF resource not found.' });
+    }
+
+    if (!geminiService.isAiConfigured()) {
+      return res.status(503).json({
+        success: false,
+        message: 'AI Quiz Generator is not configured on the server yet.'
+      });
+    }
+
+    const existingOfficial = await db.get('SELECT * FROM resource_quizzes WHERE resource_id = ?', [resourceId]);
+    const shouldCreateShared = !existingOfficial && mode !== 'custom';
+
+    // Rate limit per student ID (campus Wi-Fi safe)
+    if (!checkStudentQuizLimit(studentId)) {
+      return res.status(429).json({
+        success: false,
+        message: 'You generated several quizzes recently. Please wait 2–3 minutes before generating another.'
+      });
+    }
+
+    if (shouldCreateShared) {
+      let genPromise = inFlightQuizzes.get(resourceId);
+      if (!genPromise) {
+        genPromise = (async () => {
+          const { quiz: generated, modelUsed } = await geminiService.generateQuizFromPdfResource(resource, questionCount, difficulty);
+          try {
+            await db.run(
+              `INSERT INTO resource_quizzes (
+                resource_id, title, subject_id, subject_name, subject_code, unit_number,
+                questions_json, question_count, model_used, is_published, created_by
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?)`,
+              [
+                resourceId,
+                generated.title,
+                resource.subject_id,
+                resource.subject_name,
+                resource.subject_code,
+                resource.unit_number || null,
+                JSON.stringify(generated.questions),
+                generated.questions.length,
+                modelUsed,
+                req.student.user_id
+              ]
+            );
+          } catch (insertErr) {
+            // Concurrent insert likely succeeded
+          }
+          return db.get('SELECT * FROM resource_quizzes WHERE resource_id = ?', [resourceId]);
+        })();
+        inFlightQuizzes.set(resourceId, genPromise);
+      }
+
+      let saved;
+      try {
+        saved = await genPromise;
+      } finally {
+        inFlightQuizzes.delete(resourceId);
+      }
+
+      const fullQuestions = parseQuestions(saved?.questions_json);
+      return res.status(201).json({
+        success: true,
+        message: `Generated ${fullQuestions.length} MCQs with ${saved.model_used || 'Gemini AI'}!`,
+        quiz: {
+          id: saved.id,
+          resource_id: saved.resource_id,
+          title: saved.title,
+          subject_name: saved.subject_name,
+          subject_code: saved.subject_code,
+          unit_number: saved.unit_number,
+          question_count: fullQuestions.length,
+          model_used: saved.model_used,
+          isCustom: false,
+          questions: fullQuestions.map((q, idx) => ({
+            id: q.id || idx + 1,
+            question: q.question,
+            options: q.options,
+            difficulty: q.difficulty || 'Moderate'
+          })),
+          bestAttempt: null
+        }
+      });
+    }
+
+    // Custom personal practice quiz (does NOT overwrite Admin curated quiz!)
+    const { quiz: generated, modelUsed } = await geminiService.generateQuizFromPdfResource(resource, questionCount, difficulty);
+    const customTitle = `${resource.subject_code} ${resource.unit_number ? `Unit ${resource.unit_number} ` : ''}${difficulty} Practice Quiz`.replace(/\s+/g, ' ').trim();
+
+    const insertResult = await db.run(
+      `INSERT INTO student_custom_quizzes (
+        student_id, resource_id, title, difficulty, questions_json, question_count, model_used
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        studentId,
+        resourceId,
+        customTitle,
+        difficulty,
+        JSON.stringify(generated.questions),
+        generated.questions.length,
+        modelUsed
+      ]
+    );
+
+    const customQuizId = insertResult.lastID;
+    return res.status(201).json({
+      success: true,
+      message: `Created your custom ${generated.questions.length}-MCQ ${difficulty} practice quiz!`,
+      quiz: {
+        id: existingOfficial ? existingOfficial.id : customQuizId,
+        customQuizId,
+        isCustom: true,
+        difficulty,
+        resource_id: resourceId,
+        title: customTitle,
+        subject_name: resource.subject_name,
+        subject_code: resource.subject_code,
+        unit_number: resource.unit_number || null,
+        question_count: generated.questions.length,
+        model_used: modelUsed,
+        questions: generated.questions.map((q, idx) => ({
+          id: q.id || idx + 1,
+          question: q.question,
+          options: q.options,
+          difficulty: q.difficulty || 'Moderate'
+        })),
+        bestAttempt: null
+      }
+    });
+  } catch (err) {
+    console.error('Student quiz generation error:', err.message);
+    const status = err.status || (err.code === 'AI_NOT_CONFIGURED' ? 503 : err.code === 'AI_QUOTA_BUSY' ? 429 : 500);
+    return res.status(status).json({
+      success: false,
+      message: err.message || 'Failed to generate AI quiz. Please try again.'
+    });
+  }
+}
+
+/**
  * POST /api/quizzes/resources/:resourceId/submit
- * Authenticated: grades answers server-side, saves attempt in DB, awards XP, returns full explanations.
+ * Authenticated: grades answers server-side (official OR student's custom quiz), saves attempt in DB, awards XP.
  */
 async function submitQuizAttempt(req, res) {
   try {
@@ -299,17 +501,35 @@ async function submitQuizAttempt(req, res) {
     const { resourceId } = req.params;
     const studentId = req.student.id;
     const answers = req.body?.answers;
+    const customQuizId = req.body?.customQuizId ? parseInt(req.body.customQuizId, 10) : null;
 
     if (!answers || (typeof answers !== 'object' && !Array.isArray(answers))) {
       return res.status(400).json({ success: false, message: 'Submitted answers are required.' });
     }
 
-    const quiz = await db.get(
-      'SELECT * FROM resource_quizzes WHERE resource_id = ? AND is_published = TRUE',
-      [resourceId]
-    );
-    if (!quiz) {
-      return res.status(404).json({ success: false, message: 'Quiz not found or unpublished.' });
+    let quiz = null;
+    let isCustom = false;
+    let officialQuizForFk = null;
+
+    if (customQuizId) {
+      quiz = await db.get(
+        'SELECT * FROM student_custom_quizzes WHERE id = ? AND student_id = ? AND resource_id = ?',
+        [customQuizId, studentId, resourceId]
+      );
+      if (!quiz) {
+        return res.status(404).json({ success: false, message: 'Custom practice quiz not found.' });
+      }
+      isCustom = true;
+      officialQuizForFk = await db.get('SELECT * FROM resource_quizzes WHERE resource_id = ?', [resourceId]);
+    } else {
+      quiz = await db.get(
+        'SELECT * FROM resource_quizzes WHERE resource_id = ? AND is_published = TRUE',
+        [resourceId]
+      );
+      if (!quiz) {
+        return res.status(404).json({ success: false, message: 'Quiz not found or unpublished.' });
+      }
+      officialQuizForFk = quiz;
     }
 
     const fullQuestions = parseQuestions(quiz.questions_json);
@@ -341,41 +561,49 @@ async function submitQuizAttempt(req, res) {
     const totalQuestions = fullQuestions.length;
     const accuracyPercent = Math.round((score / totalQuestions) * 100);
 
-    // XP formula: +20 completion + +2 per right answer on FIRST attempt;
-    // on retakes, award only +2 * (newScore - bestPrevScore) if student improved!
-    const prevBest = await db.get(
-      'SELECT MAX(score) as best_score, COUNT(*) as attempt_count FROM student_quiz_attempts WHERE student_id = ? AND quiz_id = ?',
-      [studentId, quiz.id]
-    );
-    const attemptCount = Number(prevBest?.attempt_count) || 0;
-    const bestPrevScore = Number(prevBest?.best_score) || 0;
-
     let pointsAdded = 0;
-    if (attemptCount === 0) {
-      pointsAdded = 20 + score * 2;
-    } else if (score > bestPrevScore) {
-      pointsAdded = (score - bestPrevScore) * 2;
+    let attemptCount = 0;
+    if (!isCustom && officialQuizForFk) {
+      // XP formula: +20 completion + +2 per right answer on FIRST attempt;
+      // on retakes, award only +2 * (newScore - bestPrevScore) if student improved!
+      const prevBest = await db.get(
+        'SELECT MAX(score) as best_score, COUNT(*) as attempt_count FROM student_quiz_attempts WHERE student_id = ? AND quiz_id = ?',
+        [studentId, officialQuizForFk.id]
+      );
+      attemptCount = Number(prevBest?.attempt_count) || 0;
+      const bestPrevScore = Number(prevBest?.best_score) || 0;
+
+      if (attemptCount === 0) {
+        pointsAdded = 20 + score * 2;
+      } else if (score > bestPrevScore) {
+        pointsAdded = (score - bestPrevScore) * 2;
+      }
+    } else if (isCustom) {
+      // Modest practice bonus for custom quizzes: +10 + +1 per correct answer (capped safely by quiz limit)
+      pointsAdded = 10 + score;
     }
 
-    await db.run(
-      `INSERT INTO student_quiz_attempts (
-        student_id, quiz_id, resource_id, subject_code, subject_name,
-        unit_number, score, total_questions, accuracy_percent, answers_json, points_awarded
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        studentId,
-        quiz.id,
-        quiz.resource_id,
-        quiz.subject_code,
-        quiz.subject_name,
-        quiz.unit_number,
-        score,
-        totalQuestions,
-        accuracyPercent,
-        JSON.stringify(normalizedAnswers),
-        pointsAdded
-      ]
-    );
+    if (officialQuizForFk) {
+      await db.run(
+        `INSERT INTO student_quiz_attempts (
+          student_id, quiz_id, resource_id, subject_code, subject_name,
+          unit_number, score, total_questions, accuracy_percent, answers_json, points_awarded
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          studentId,
+          officialQuizForFk.id,
+          resourceId,
+          officialQuizForFk.subject_code,
+          officialQuizForFk.subject_name,
+          officialQuizForFk.unit_number,
+          score,
+          totalQuestions,
+          accuracyPercent,
+          JSON.stringify(normalizedAnswers),
+          pointsAdded
+        ]
+      );
+    }
 
     if (pointsAdded > 0) {
       await awardQuizPoints(studentId, pointsAdded);
@@ -384,8 +612,10 @@ async function submitQuizAttempt(req, res) {
     return res.json({
       success: true,
       result: {
-        quizId: quiz.id,
-        resourceId: quiz.resource_id,
+        quizId: officialQuizForFk ? officialQuizForFk.id : quiz.id,
+        customQuizId: isCustom ? quiz.id : null,
+        isCustom,
+        resourceId,
         title: quiz.title,
         score,
         totalQuestions,
@@ -457,6 +687,9 @@ async function adminGenerateQuiz(req, res) {
     await ensureQuizTables();
     const { resourceId } = req.params;
     const questionCount = Math.min(15, Math.max(5, parseInt(req.body?.questionCount, 10) || 10));
+    const difficulty = ['Easy', 'Moderate', 'Hard', 'Mixed'].includes(req.body?.difficulty)
+      ? req.body.difficulty
+      : 'Mixed';
 
     const resource = await db.get('SELECT * FROM resources WHERE id = ?', [resourceId]);
     if (!resource) {
@@ -470,7 +703,7 @@ async function adminGenerateQuiz(req, res) {
       });
     }
 
-    const { quiz: generated, modelUsed } = await geminiService.generateQuizFromPdfResource(resource, questionCount);
+    const { quiz: generated, modelUsed } = await geminiService.generateQuizFromPdfResource(resource, questionCount, difficulty);
     const existing = await db.get('SELECT id FROM resource_quizzes WHERE resource_id = ?', [resourceId]);
 
     if (existing) {
@@ -619,6 +852,7 @@ async function adminDeleteQuiz(req, res) {
 module.exports = {
   getAvailableQuizIds,
   getPublicQuizByResource,
+  studentGenerateQuiz,
   submitQuizAttempt,
   adminListQuizzes,
   adminGetQuizByResource,

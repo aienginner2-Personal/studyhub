@@ -308,7 +308,7 @@ async function previewResource(req, res) {
         fileName: `${resource.title || 'document'}.pdf`
       });
       if (directUrl) {
-        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
         return res.redirect(302, directUrl);
       }
     }

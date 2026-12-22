@@ -7,7 +7,7 @@ import {
   Search, CheckCircle, FileText, Sparkles
 } from 'lucide-react';
 
-export default function PyqsPage({ onSelectResource, onOpenSummary }) {
+export default function PyqsPage({ onSelectResource, onOpenSummary, onOpenQuiz }) {
   const { isAuthenticated, openAuthModal } = useAuth();
   
   // Filter states
@@ -65,7 +65,7 @@ export default function PyqsPage({ onSelectResource, onOpenSummary }) {
     }
 
     try {
-      await api.downloadResourceFile(pyq.id, `${pyq.title}.pdf`);
+      await api.downloadResourceFile(pyq.id, `${pyq.title}.pdf`, null, pyq.file_path);
     } catch (err) {
       alert('Download error: ' + err.message);
     }
@@ -268,6 +268,15 @@ export default function PyqsPage({ onSelectResource, onOpenSummary }) {
                     PDF
                   </button>
                 </div>
+                {onOpenQuiz && (
+                  <button
+                    onClick={() => onOpenQuiz(paper)}
+                    className="mt-3 w-full py-2 px-3 rounded-xl btn-3d-light border-sage/40 text-sage-dark text-xs font-bold flex items-center justify-center gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-terracotta" />
+                    Practice AI Quiz
+                  </button>
+                )}
               </TiltCard>
             ))}
           </div>

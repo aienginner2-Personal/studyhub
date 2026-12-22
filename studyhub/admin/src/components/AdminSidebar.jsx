@@ -23,7 +23,7 @@ export default function AdminSidebar({ activeTab, onTabChange, mobileOpen = fals
   };
 
   const sidebarContent = (
-    <aside className="w-64 h-full min-h-screen bg-gradient-to-b from-[#23312A] via-forest to-[#131B17] text-alabaster flex flex-col justify-between p-4 border-r border-white/10 shadow-[8px_0_28px_-14px_rgba(28,38,33,0.45)] shrink-0">
+    <aside className="w-64 h-full md:h-screen overflow-y-auto bg-gradient-to-b from-[#23312A] via-forest to-[#131B17] text-alabaster flex flex-col justify-between p-4 border-r border-white/10 shadow-[8px_0_28px_-14px_rgba(28,38,33,0.45)] shrink-0">
       <div className="space-y-6">
 
         {/* Brand */}
@@ -112,8 +112,8 @@ export default function AdminSidebar({ activeTab, onTabChange, mobileOpen = fals
 
   return (
     <>
-      {/* Desktop Fixed Sidebar */}
-      <div className="hidden md:block shrink-0">{sidebarContent}</div>
+      {/* Desktop Fixed Sticky Sidebar */}
+      <div className="hidden md:block shrink-0 md:sticky md:top-0 md:h-screen">{sidebarContent}</div>
 
       {/* Mobile Slide-Over Drawer */}
       {mobileOpen && (

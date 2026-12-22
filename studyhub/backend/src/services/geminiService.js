@@ -15,10 +15,10 @@ function isAiConfigured() {
 }
 
 const PREFERRED_MODEL_ORDER = [
-  'gemini-3.8-flash',
-  'gemini-3.6-flash',
   'gemini-3.5-flash-lite',
+  'gemini-3.6-flash',
   'gemini-3.1-flash-lite',
+  'gemini-3.8-flash',
   'gemini-4-hydrogen',
   'gemini-2.5-flash',
   'gemini-2.5-flash-lite'
@@ -232,7 +232,7 @@ function buildPrompt(resource) {
       difficultyLevel: 'Easy | Moderate | Advanced',
       estimatedReadMins: 4
     }),
-    'Rules: Include 4 to 7 keyConcepts, 0 to 8 importantFormulas, 4 to 6 examPoints, and 3 to 5 revisionChecklist items. Stay strictly accurate to the PDF content. Do not invent facts not in the document.'
+    'Rules: Include 4 to 7 keyConcepts, 0 to 8 importantFormulas (write formulas in plain readable Unicode like Φm, ω, √, ^2 instead of raw LaTeX backslashes), 4 to 6 examPoints, and 3 to 5 revisionChecklist items. Stay strictly accurate to the PDF content. Do not invent facts not in the document.'
   ].join('\n\n');
 }
 
@@ -286,15 +286,18 @@ function normalizeSummary(rawText) {
   };
 }
 
-function buildQuizPrompt(resource, questionCount = 10) {
+function buildQuizPrompt(resource, questionCount = 10, difficulty = 'Mixed') {
   const unitTag = resource.unit_number ? `Unit ${resource.unit_number}` : 'Full Document';
   const contextLine = `Title: ${resource.title}\nSubject: ${resource.subject_name} (${resource.subject_code})\nUnit: ${unitTag}\nYear/Sem: Year ${resource.year}, Semester ${resource.semester}`;
+  const diffInstruction = ['Easy', 'Moderate', 'Hard'].includes(difficulty)
+    ? `Make MOST questions ${difficulty} difficulty level tailored for focused exam practice.`
+    : 'Include a balanced mix of Easy (30%), Moderate (50%), and Hard (20%) conceptual and formula-based questions.';
 
   return [
     'You are an experienced B.Tech Computer Science (CSE & AI/ML) professor creating a conceptual Unit-wise MCQ Quiz for Indian university (AKTU / BSACET Mathura) students.',
     contextLine,
     `Read this PDF carefully (including scanned/handwritten pages, formulas, or diagrams) and generate EXACTLY ${questionCount} high-quality multiple-choice questions strictly based on the PDF content.`,
-    'Include a balanced mix of Easy (30%), Moderate (50%), and Hard (20%) conceptual and formula-based questions. Avoid trivial or ambiguous questions.',
+    `${diffInstruction} Avoid trivial or ambiguous questions. Vary question topics across the entire PDF so repeat quiz generations cover fresh concepts.`,
     'Return ONLY a valid JSON object matching this exact structure (no markdown fences, no extra prose):',
     JSON.stringify({
       title: `${resource.subject_code} ${unitTag} Quiz`,
@@ -431,7 +434,7 @@ async function callGeminiWithPdf(resource, prompt, normalizer, { maxOutputTokens
               responseMimeType: 'application/json'
             }
           }),
-          signal: AbortSignal.timeout(50000)
+          signal: AbortSignal.timeout(28000)
         });
 
         if (resp.status === 429) {
@@ -509,15 +512,16 @@ async function summarizePdfResource(resource) {
 }
 
 /**
- * Generates 10-15 unit-wise MCQ quiz questions from a PDF resource using Google Gemini API.
+ * Generates 5-15 unit-wise MCQ quiz questions from a PDF resource using Google Gemini API.
  */
-async function generateQuizFromPdfResource(resource, questionCount = 10) {
+async function generateQuizFromPdfResource(resource, questionCount = 10, difficulty = 'Mixed') {
   const clampedCount = Math.min(15, Math.max(5, parseInt(questionCount, 10) || 10));
+  const safeDiff = ['Easy', 'Moderate', 'Hard', 'Mixed'].includes(difficulty) ? difficulty : 'Mixed';
   const { result, modelUsed } = await callGeminiWithPdf(
     resource,
-    buildQuizPrompt(resource, clampedCount),
+    buildQuizPrompt(resource, clampedCount, safeDiff),
     (raw) => normalizeQuiz(raw, resource, clampedCount),
-    { maxOutputTokens: 6144, temperature: 0.35 }
+    { maxOutputTokens: clampedCount >= 12 ? 6144 : 4096, temperature: safeDiff === 'Mixed' ? 0.55 : 0.45 }
   );
   return { quiz: result, modelUsed };
 }

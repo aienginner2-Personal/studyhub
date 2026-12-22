@@ -36,7 +36,7 @@ const environment = {
   blobReadWriteToken: (process.env.BLOB_READ_WRITE_TOKEN || '').trim(),
 
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
-  geminiModel: (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim(),
+  geminiModel: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
 
   r2AccountId: (process.env.R2_ACCOUNT_ID || '').trim(),
   r2AccessKeyId: (process.env.R2_ACCESS_KEY_ID || '').trim(),
