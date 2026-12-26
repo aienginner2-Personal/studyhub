@@ -20,6 +20,9 @@ async function handleResponse(res) {
   try {
     return JSON.parse(text);
   } catch (err) {
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      throw new Error(`Server is waking up on Render (HTTP ${res.status}). Please wait 15 seconds and click again!`);
+    }
     if (!res.ok) {
       throw new Error(`Server returned HTTP ${res.status}: Backend URL is unreachable or invalid.`);
     }

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { adminApi } from '../services/adminApi';
 import {
   X, Sparkles, CheckCircle2, Trash2, RefreshCw, Save, AlertCircle, BookOpen
@@ -137,8 +138,11 @@ export default function QuizGeneratorModal({ resource, onClose, onSaved }) {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-forest/70 backdrop-blur-sm animate-fadeIn">
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 bg-forest/60 backdrop-blur-[2px] animate-fadeIn"
+      onClick={(e) => { if (e.target === e.currentTarget && !generating) onClose(); }}
+    >
       <div className="bg-alabaster rounded-3xl shadow-2xl border border-[#CBD5CE]/70 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
 
         {/* Header */}
@@ -203,7 +207,7 @@ export default function QuizGeneratorModal({ resource, onClose, onSaved }) {
                   Gemini AI is creating {questionCount} MCQs from this PDF...
                 </p>
                 <p className="text-xs text-forest/65">
-                  Reading notes, formulas, and generating answers + explanations. Usually takes 15–35 seconds.
+                  Reading notes, formulas, and generating answers + explanations. Usually takes 5–25 seconds with Gemini AI.
                 </p>
               </div>
             </div>
@@ -437,6 +441,7 @@ export default function QuizGeneratorModal({ resource, onClose, onSaved }) {
         </div>
 
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

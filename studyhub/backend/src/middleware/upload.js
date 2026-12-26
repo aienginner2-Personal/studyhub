@@ -21,10 +21,12 @@ const storage = multer.diskStorage({
   }
 });
 
-// File Filter: Strictly allow only PDFs
+// File Filter: Strictly allow only PDFs (tolerates Windows octet-stream / empty MIME when extension is .pdf)
 const fileFilter = (req, file, cb) => {
   const ext = path.extname(file.originalname).toLowerCase();
-  if (ext === '.pdf' && (file.mimetype === 'application/pdf' || file.mimetype === 'application/x-pdf')) {
+  const mime = (file.mimetype || '').toLowerCase();
+  const allowedMimes = ['application/pdf', 'application/x-pdf', 'application/octet-stream', ''];
+  if (ext === '.pdf' && allowedMimes.includes(mime)) {
     cb(null, true);
   } else {
     cb(new Error('Invalid file type. Only PDF documents (.pdf) are permitted.'), false);

@@ -21,7 +21,7 @@ export default function App() {
   const [dbHealth, setDbHealth] = useState(null);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    // Pre-warm Render backend immediately even on login screen so uploads & quizzes are snappy
     adminApi.getHealth()
       .then((res) => setDbHealth(res))
       .catch(() => {});
